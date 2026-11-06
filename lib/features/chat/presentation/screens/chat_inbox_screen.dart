@@ -124,7 +124,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
             ),
             const SizedBox(height: 4),
             const Text(
-              'Khi khách hàng hỏi mua sản phẩm, cuộc trò chuyện sẽ hiện ở đây',
+              'Khi bạn liên hệ hỏi mua sản phẩm từ người bán, cuộc trò chuyện sẽ hiện ở đây',
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
               textAlign: TextAlign.center,
             ),
@@ -149,6 +149,8 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
   }
 
   Widget _buildRoomTile(BuildContext context, ChatRoomModel room) {
+    final displayName = room.sellerName.isNotEmpty ? room.sellerName : 'Người bán';
+
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       onTap: () => context.push('/chats/${room.id}', extra: room),
@@ -157,14 +159,19 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
           CircleAvatar(
             radius: 26,
             backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-            child: Text(
-              room.buyerName.isNotEmpty ? room.buyerName[0].toUpperCase() : 'U',
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontWeight: FontWeight.bold,
-                fontSize: 18,
-              ),
-            ),
+            backgroundImage: room.sellerAvatar != null && room.sellerAvatar!.isNotEmpty
+                ? NetworkImage(room.sellerAvatar!)
+                : null,
+            child: (room.sellerAvatar == null || room.sellerAvatar!.isEmpty)
+                ? Text(
+                    displayName.isNotEmpty ? displayName[0].toUpperCase() : 'B',
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  )
+                : null,
           ),
           if (room.postImageUrl != null && room.postImageUrl!.isNotEmpty)
             Positioned(
@@ -190,7 +197,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
         children: [
           Expanded(
             child: Text(
-              room.buyerName,
+              displayName,
               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -217,7 +224,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
           ],
           const SizedBox(height: 2),
           Text(
-            room.lastMessage ?? 'Bắt đầu cuộc trò chuyện...',
+            room.displayLastMessage,
             style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

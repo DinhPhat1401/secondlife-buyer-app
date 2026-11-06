@@ -92,11 +92,17 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
             Icon(Icons.timer_off_outlined, color: Colors.red),
             SizedBox(width: 8),
-            Text('Hết Hạn Thanh Toán'),
+            Expanded(
+              child: Text(
+                'Hết Hạn Thanh Toán',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
           ],
         ),
         content: const Text(
@@ -104,7 +110,10 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
         ),
         actions: [
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
             onPressed: () {
               Navigator.pop(context);
               context.go('/orders');
@@ -121,11 +130,17 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Row(
           children: [
-            Icon(Icons.verified, color: Colors.green, size: 28),
+            Icon(Icons.verified, color: Colors.green, size: 26),
             SizedBox(width: 8),
-            Text('Thanh Toán Thành Công!'),
+            Expanded(
+              child: Text(
+                'Thanh Toán Thành Công!',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+            ),
           ],
         ),
         content: const Text(
@@ -133,7 +148,10 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
         ),
         actions: [
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
             onPressed: () {
               Navigator.pop(context);
               context.go('/orders');
@@ -161,7 +179,7 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  '⚠️ Đã chép mã: $text. Tuyệt đối KHÔNG dùng lại nội dung chuyển khoản cũ để tránh đơn hàng bị hủy!',
+                  'Đã chép mã: $text. Tuyệt đối KHÔNG dùng lại nội dung chuyển khoản cũ để tránh đơn hàng bị hủy!',
                   style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
                 ),
               ),

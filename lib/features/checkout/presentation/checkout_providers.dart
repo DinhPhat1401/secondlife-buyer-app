@@ -15,9 +15,9 @@ class SelectedDeliveryAddressNotifier extends Notifier<DeliveryAddressModel> {
   DeliveryAddressModel build() => DeliveryAddressModel(
         name: 'Người mua SecondLife',
         phone: '0988776655',
-        latitude: 21.0285,
-        longitude: 105.8542,
-        address: 'Hoàn Kiếm, Hà Nội',
+        latitude: 10.8752,
+        longitude: 106.8007,
+        address: 'Đường Lưu Hữu Phước, Phường Đông Hòa, Dĩ An, TP. Hồ Chí Minh',
       );
 
   void setAddress(DeliveryAddressModel address) => state = address;

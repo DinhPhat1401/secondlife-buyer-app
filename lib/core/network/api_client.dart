@@ -23,6 +23,7 @@ class ApiClient {
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          'ngrok-skip-browser-warning': 'true',
         },
       ),
     );
@@ -35,6 +36,7 @@ class ApiClient {
       onRequest: (options, handler) async {
         // Dynamically ensure request uses the latest configured baseUrl
         options.baseUrl = AppConfig.baseUrl;
+        options.headers['ngrok-skip-browser-warning'] = 'true';
 
         // Do not attach token for public auth endpoints
         final path = options.path;

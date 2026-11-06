@@ -1,4 +1,4 @@
-﻿import 'package:intl/intl.dart';
+import 'package:intl/intl.dart';
 
 class MarketplaceProductModel {
   final String id;
@@ -86,19 +86,37 @@ class MarketplaceProductModel {
   }
 
   String get conditionLabel {
-    switch (itemCondition?.toUpperCase()) {
+    final cond = itemCondition?.toUpperCase().trim() ?? '';
+    switch (cond) {
+      case 'NEW':
+      case 'BRAND_NEW':
+        return 'Mới';
       case 'LIKE_NEW':
-        return 'Như mới (99%)';
+      case 'USED_LIKE_NEW':
+        return 'Như mới';
       case 'EXCELLENT':
-        return 'Rất tốt (95%)';
+      case 'USED_EXCELLENT':
+        return 'Còn rất tốt';
       case 'GOOD':
-        return 'Tốt (90%)';
+      case 'USED_GOOD':
+        return 'Còn dùng tốt';
       case 'FAIR':
-        return 'Khá (80%)';
+      case 'USED_FAIR':
+        return 'Còn dùng ổn';
       case 'POOR':
-        return 'Cũ (70%)';
+      case 'USED_POOR':
+        return 'Đã cũ';
+      case 'USED':
+      case 'HEAVILY_USED':
+        return 'Đã qua sử dụng';
       default:
-        return itemCondition ?? 'Đã qua sử dụng';
+        if (cond.contains('LIKE_NEW')) return 'Như mới';
+        if (cond.contains('EXCELLENT')) return 'Còn rất tốt';
+        if (cond.contains('GOOD')) return 'Còn dùng tốt';
+        if (cond.contains('FAIR')) return 'Còn dùng ổn';
+        if (cond.contains('POOR')) return 'Đã cũ';
+        if (cond.contains('NEW')) return 'Mới';
+        return 'Đã qua sử dụng';
     }
   }
 }

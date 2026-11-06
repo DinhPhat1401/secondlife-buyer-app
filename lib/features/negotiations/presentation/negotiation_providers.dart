@@ -1,7 +1,23 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/network/error_handler.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../data/negotiation_repository.dart';
 import '../domain/negotiation_model.dart';
+
+class SubmitOfferResult {
+  final NegotiationModel? model;
+  final String? errorMessage;
+  final bool isSuccess;
+
+  const SubmitOfferResult.success(this.model)
+      : errorMessage = null,
+        isSuccess = true;
+
+  const SubmitOfferResult.failure(this.errorMessage)
+      : model = null,
+        isSuccess = false;
+}
 
 class NegotiationsState {
   final bool isLoading;
@@ -53,14 +69,19 @@ class BuyerNegotiationsNotifier extends Notifier<NegotiationsState> {
     }
   }
 
-  Future<NegotiationModel?> submitOffer(String postId, double price) async {
+  Future<SubmitOfferResult> submitOffer(String postId, double price) async {
     try {
       final created = await _repository.createNegotiation(postId: postId, offeredPrice: price);
       state = state.copyWith(negotiations: [created, ...state.negotiations]);
-      return created;
+      return SubmitOfferResult.success(created);
+    } on DioException catch (e) {
+      final appEx = AppException.fromDio(e);
+      state = state.copyWith(errorMessage: appEx.message);
+      return SubmitOfferResult.failure(appEx.message);
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString());
-      return null;
+      final err = e.toString();
+      state = state.copyWith(errorMessage: err);
+      return SubmitOfferResult.failure(err);
     }
   }
 

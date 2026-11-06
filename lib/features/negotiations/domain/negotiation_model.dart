@@ -5,6 +5,7 @@ class NegotiationModel {
   final String? buyerId;
   final String buyerName;
   final String? sellerId;
+  final String sellerName;
   final double offeredPrice;
   final double? originalPrice;
   final String status;
@@ -19,6 +20,7 @@ class NegotiationModel {
     this.buyerId,
     this.buyerName = 'Người mua',
     this.sellerId,
+    this.sellerName = 'Người bán',
     required this.offeredPrice,
     this.originalPrice,
     required this.status,
@@ -55,6 +57,10 @@ class NegotiationModel {
           json['buyer']?['name']?.toString() ??
           'Người mua',
       sellerId: json['sellerId']?.toString(),
+      sellerName: json['sellerName']?.toString() ??
+          json['seller']?['fullName']?.toString() ??
+          json['seller']?['name']?.toString() ??
+          'Người bán',
       offeredPrice: (json['offeredPrice'] as num?)?.toDouble() ?? 0.0,
       originalPrice: (json['originalPrice'] ?? json['postPrice'] as num?)?.toDouble(),
       status: json['status']?.toString().toUpperCase() ?? 'PENDING',
@@ -71,6 +77,7 @@ class NegotiationModel {
     String? buyerId,
     String? buyerName,
     String? sellerId,
+    String? sellerName,
     double? offeredPrice,
     double? originalPrice,
     String? status,
@@ -85,6 +92,7 @@ class NegotiationModel {
       buyerId: buyerId ?? this.buyerId,
       buyerName: buyerName ?? this.buyerName,
       sellerId: sellerId ?? this.sellerId,
+      sellerName: sellerName ?? this.sellerName,
       offeredPrice: offeredPrice ?? this.offeredPrice,
       originalPrice: originalPrice ?? this.originalPrice,
       status: status ?? this.status,

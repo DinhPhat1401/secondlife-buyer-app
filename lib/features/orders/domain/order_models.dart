@@ -2,13 +2,13 @@ import 'package:intl/intl.dart';
 
 enum OrderStatus {
   pending('PENDING', 'Chờ xác nhận'),
-  confirmed('CONFIRMED', 'Đã xác nhận'),
+  confirmed('CONFIRMED', 'Đã thanh toán Escrow'),
   pendingFinalPayment('PENDING_FINAL_PAYMENT', 'Chờ thanh toán tiền hàng (6h)'),
   shipping('SHIPPING', 'Đang vận chuyển'),
   delivered('DELIVERED', 'Đã nhận hàng'),
   cancelled('CANCELLED', 'Đã hủy'),
   expired('EXPIRED', 'Hết hạn (Bồi thường cọc)'),
-  unknown('UNKNOWN', 'Không xác định');
+  unknown('UNKNOWN', 'Đang xử lý');
 
   final String code;
   final String label;
@@ -16,29 +16,81 @@ enum OrderStatus {
   const OrderStatus(this.code, this.label);
 
   static OrderStatus fromString(String? val) {
-    switch (val?.toUpperCase()) {
+    if (val == null || val.trim().isEmpty) return OrderStatus.pending;
+    final normalized = val.trim().toUpperCase();
+    switch (normalized) {
       case 'PENDING':
       case 'PAYMENT_PENDING':
+      case 'AWAITING_PAYMENT':
+      case 'WAITING_PAYMENT':
+      case 'PENDING_PAYMENT':
+      case 'CREATED':
+      case 'ORDER_CREATED':
+      case 'NEW':
         return OrderStatus.pending;
+
       case 'CONFIRMED':
       case 'ESCROWED':
+      case 'ESCROW_HOLDING':
+      case 'PAID':
+      case 'PAYMENT_SUCCESS':
+      case 'PROCESSING':
+      case 'PREPARING':
+      case 'READY_TO_SHIP':
+      case 'SELLER_CONFIRMED':
+      case 'WAITING_SELLER':
+      case 'WAITING_CONFIRMATION':
+      case 'AWAITING_CONFIRMATION':
+      case 'AWAITING_SHIPMENT':
         return OrderStatus.confirmed;
+
       case 'PENDING_FINAL_PAYMENT':
       case 'INSPECTION_PASSED':
+      case 'WAITING_FINAL_PAYMENT':
         return OrderStatus.pendingFinalPayment;
+
       case 'SHIPPING':
       case 'SHIPPED':
+      case 'DELIVERING':
       case 'DELIVERING_TO_BUYER':
+      case 'IN_TRANSIT':
         return OrderStatus.shipping;
+
       case 'DELIVERED':
+      case 'COMPLETED':
+      case 'SUCCESS':
+      case 'RECEIVED':
+      case 'FINISH':
+      case 'FINISHED':
         return OrderStatus.delivered;
+
       case 'EXPIRED':
+      case 'TIMEOUT':
         return OrderStatus.expired;
+
       case 'CANCELLED':
       case 'CANCELED':
+      case 'FAILED':
+      case 'REJECTED':
         return OrderStatus.cancelled;
+
       default:
-        return OrderStatus.unknown;
+        if (normalized.contains('PEND') || normalized.contains('WAIT') || normalized.contains('CREATE')) {
+          return OrderStatus.pending;
+        }
+        if (normalized.contains('CONFIRM') || normalized.contains('PAID') || normalized.contains('ESCROW') || normalized.contains('PROCESS')) {
+          return OrderStatus.confirmed;
+        }
+        if (normalized.contains('SHIP') || normalized.contains('TRANSIT')) {
+          return OrderStatus.shipping;
+        }
+        if (normalized.contains('DELIVER') || normalized.contains('COMPLETE')) {
+          return OrderStatus.delivered;
+        }
+        if (normalized.contains('CANCEL') || normalized.contains('FAIL')) {
+          return OrderStatus.cancelled;
+        }
+        return OrderStatus.confirmed;
     }
   }
 }

@@ -1,8 +1,10 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/address_formatter.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
 import '../../domain/marketplace_models.dart';
 import '../marketplace_providers.dart';
@@ -129,23 +131,6 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                               color: AppColors.primary,
                             ),
                           ),
-                          const SizedBox(width: 10),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.green.shade50,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: Colors.green.shade300),
-                            ),
-                            child: Text(
-                              product.conditionLabel,
-                              style: TextStyle(
-                                color: Colors.green.shade800,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
                         ],
                       ),
                       const SizedBox(height: 10),
@@ -194,6 +179,58 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 8),
+
+                      // Technical Inspection Add-on Banner
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF0FDFA),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFCCFBF1)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.verified_user_outlined, color: Color(0xFF0F766E), size: 22),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Text(
+                                        'Hỗ Trợ Kiểm Định Kỹ Thuật (KTV)',
+                                        style: TextStyle(
+                                          color: Color(0xFF0F766E),
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF3C7),
+                                          borderRadius: BorderRadius.circular(4),
+                                        ),
+                                        child: const Text(
+                                          'Tại nhà / Hub',
+                                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Text(
+                                    'KTV kiểm tra bo mạch, quay video test và dán tem niêm phong. Tùy chọn khi bấm Mua Ngay.',
+                                    style: TextStyle(color: Colors.teal.shade800, fontSize: 11),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -222,10 +259,24 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                               product.sellerName,
                               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              product.sellerAddress ?? 'Hà Nội, Việt Nam',
-                              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textSecondary),
+                                const SizedBox(width: 4),
+                                Expanded(
+                                  child: Text(
+                                    AddressFormatter.formatProvinceOnly(product.sellerAddress),
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.grey.shade600,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
@@ -258,13 +309,68 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                         'Mô Tả Sản Phẩm',
                         style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        product.description.isNotEmpty
-                            ? product.description
-                            : 'Người bán chưa cung cấp mô tả chi tiết cho sản phẩm này.',
-                        style: TextStyle(fontSize: 14, color: Colors.grey.shade800, height: 1.5),
-                      ),
+                      const SizedBox(height: 12),
+                      if (product.description.trim().isNotEmpty)
+                        MarkdownBody(
+                          data: product.description,
+                          selectable: true,
+                          styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                            p: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey.shade800,
+                              height: 1.55,
+                            ),
+                            h1: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1E293B),
+                              height: 1.4,
+                            ),
+                            h2: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1E293B),
+                              height: 1.35,
+                            ),
+                            h3: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF1E293B),
+                              height: 1.3,
+                            ),
+                            strong: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF1E293B),
+                            ),
+                            listBullet: TextStyle(
+                              fontSize: 14,
+                              color: Colors.grey.shade800,
+                            ),
+                            code: const TextStyle(
+                              backgroundColor: Color(0xFFF1F5F9),
+                              fontSize: 13,
+                              color: AppColors.primary,
+                              fontFamily: 'monospace',
+                            ),
+                            codeblockDecoration: BoxDecoration(
+                              color: const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                            ),
+                            blockquoteDecoration: BoxDecoration(
+                              color: const Color(0xFFFFF7ED),
+                              borderRadius: BorderRadius.circular(6),
+                              border: const Border(
+                                left: BorderSide(color: AppColors.primary, width: 4),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          'Người bán chưa cung cấp mô tả chi tiết cho sản phẩm này.',
+                          style: TextStyle(fontSize: 14, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
+                        ),
                       const SizedBox(height: 24),
                     ],
                   ),

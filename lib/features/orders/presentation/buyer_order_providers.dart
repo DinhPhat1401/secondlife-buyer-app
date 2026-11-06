@@ -38,6 +38,17 @@ class BuyerOrdersState {
 
   List<BuyerOrderModel> get filteredOrders {
     if (filterStatus == null) return orders;
+    if (filterStatus == OrderStatus.pending) {
+      return orders.where((o) =>
+          o.status == OrderStatus.pending ||
+          o.status == OrderStatus.confirmed ||
+          o.status == OrderStatus.unknown).toList();
+    }
+    if (filterStatus == OrderStatus.cancelled) {
+      return orders.where((o) =>
+          o.status == OrderStatus.cancelled ||
+          o.status == OrderStatus.expired).toList();
+    }
     return orders.where((o) => o.status == filterStatus).toList();
   }
 }

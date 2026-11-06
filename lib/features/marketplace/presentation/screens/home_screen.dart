@@ -1,9 +1,11 @@
-﻿import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/address_formatter.dart';
 import '../../../catalog/presentation/catalog_providers.dart';
+import '../../../checkout/presentation/checkout_providers.dart';
 import '../../../notifications/presentation/notification_providers.dart';
 import '../../domain/marketplace_models.dart';
 import '../marketplace_providers.dart';
@@ -30,6 +32,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final postsAsync = ref.watch(marketplacePostsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final unreadCount = ref.watch(unreadNotificationCountProvider);
+    final deliveryAddress = ref.watch(selectedDeliveryAddressProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9F7F5),
@@ -54,19 +57,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Text(
-                              'SecondLife',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                letterSpacing: 0.5,
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: Image.asset(
+                              'assets/images/logo.png',
+                              height: 38,
+                              width: 38,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Text(
+                                  'SecondLife',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -78,7 +90,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    'Giao đến: Hoàn Kiếm, Hà Nội',
+                                    'Giao đến: ${AddressFormatter.formatProvinceOnly(deliveryAddress.address)}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey.shade700,
@@ -90,6 +102,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 ),
                               ],
                             ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 23),
+                            tooltip: 'Tin nhắn',
+                            onPressed: () => context.push('/chats'),
                           ),
                           Stack(
                             children: [
@@ -187,9 +204,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   color: Colors.white.withOpacity(0.25),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
-                                child: const Text(
-                                  '🛡️ ĐÃ KIỂM ĐỊNH KỸ THUẬT',
-                                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.verified_user_outlined, size: 12, color: Colors.white),
+                                    SizedBox(width: 4),
+                                    Text(
+                                      'ĐÃ KIỂM ĐỊNH KỸ THUẬT',
+                                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                                    ),
+                                  ],
                                 ),
                               ),
                               const SizedBox(height: 8),
@@ -369,7 +393,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         crossAxisCount: 2,
                         mainAxisSpacing: 12,
                         crossAxisSpacing: 12,
-                        childAspectRatio: 0.68,
+                        childAspectRatio: 0.62,
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
@@ -429,42 +453,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Thumbnail with condition tag
-            Stack(
-              children: [
-                AspectRatio(
-                  aspectRatio: 1.1,
-                  child: CachedNetworkImage(
-                    imageUrl: product.primaryImage,
-                    fit: BoxFit.cover,
-                    placeholder: (_, __) => Container(color: Colors.grey.shade200),
-                    errorWidget: (_, __, ___) => Container(
-                      color: Colors.grey.shade200,
-                      child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
-                    ),
-                  ),
+            // Thumbnail
+            AspectRatio(
+              aspectRatio: 1.1,
+              child: CachedNetworkImage(
+                imageUrl: product.primaryImage,
+                fit: BoxFit.cover,
+                placeholder: (_, __) => Container(color: Colors.grey.shade200),
+                errorWidget: (_, __, ___) => Container(
+                  color: Colors.grey.shade200,
+                  child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
                 ),
-                Positioned(
-                  top: 6,
-                  left: 6,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withOpacity(0.65),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      product.conditionLabel,
-                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
 
             // Info
             Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -479,7 +484,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Text(
                     product.formattedPrice,
                     style: const TextStyle(
@@ -488,14 +493,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       color: AppColors.primary,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.storefront_outlined, size: 13, color: Colors.grey),
+                      const Icon(Icons.location_on_outlined, size: 12, color: Colors.grey),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          product.sellerAddress ?? product.sellerName,
+                          AddressFormatter.formatProvinceOnly(product.sellerAddress),
                           style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

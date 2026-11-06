@@ -1,9 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
+import '../../features/splash/presentation/splash_screen.dart';
 import '../../features/checkout/presentation/screens/checkout_screen.dart';
 import '../../features/checkout/presentation/screens/order_bank_transfer_screen.dart';
 import '../../features/dashboard/presentation/buyer_main_screen.dart';
@@ -11,13 +13,66 @@ import '../../features/marketplace/presentation/screens/product_detail_screen.da
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
 import '../../features/shipments/presentation/screens/shipment_tracking_screen.dart';
 import '../../features/wallet/presentation/screens/buyer_wallet_screen.dart';
+import '../../features/chat/domain/chat_models.dart';
+import '../../features/chat/presentation/screens/chat_inbox_screen.dart';
+import '../../features/chat/presentation/screens/chat_conversation_screen.dart';
+import '../../features/chat/presentation/screens/chat_post_resolver_screen.dart';
+import '../../features/negotiations/presentation/screens/buyer_negotiations_screen.dart';
+
+class RouterNotifier extends ChangeNotifier {
+  final Ref _ref;
+
+  RouterNotifier(this._ref) {
+    _ref.listen<AuthState>(
+      authNotifierProvider,
+      (_, _) => notifyListeners(),
+    );
+  }
+
+  String? redirect(BuildContext context, GoRouterState state) {
+    if (state.matchedLocation == '/splash') {
+      return null;
+    }
+
+    final authState = _ref.read(authNotifierProvider);
+    final isAuth = authState.isAuthenticated;
+    final isLoggingIn = state.matchedLocation == '/login' ||
+        state.matchedLocation == '/register' ||
+        state.matchedLocation == '/verify-email';
+
+    // Public marketplace browsing is permitted
+    final isPublicRoute = state.matchedLocation == '/home' ||
+        state.matchedLocation == '/search' ||
+        state.matchedLocation.startsWith('/products/');
+
+    if (!isAuth && !isLoggingIn && !isPublicRoute) {
+      return '/login';
+    }
+
+    if (isAuth && isLoggingIn) {
+      return '/home';
+    }
+
+    return null;
+  }
+}
+
+final routerNotifierProvider = Provider<RouterNotifier>((ref) {
+  return RouterNotifier(ref);
+});
 
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authNotifierProvider);
+  final notifier = ref.watch(routerNotifierProvider);
 
   return GoRouter(
-    initialLocation: '/home',
+    initialLocation: '/splash',
+    refreshListenable: notifier,
+    redirect: notifier.redirect,
     routes: [
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
@@ -84,33 +139,36 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const NotificationCenterScreen(),
       ),
       GoRoute(
+        path: '/negotiations',
+        builder: (context, state) => const BuyerNegotiationsScreen(),
+      ),
+      GoRoute(
         path: '/shipments/tracking/:id',
         builder: (context, state) {
           final id = state.pathParameters['id']!;
           return ShipmentTrackingScreen(shipmentId: id);
         },
       ),
+      GoRoute(
+        path: '/chat',
+        builder: (context, state) {
+          final postId = state.uri.queryParameters['postId'];
+          final roomId = state.uri.queryParameters['roomId'];
+          return ChatPostResolverScreen(postId: postId, roomId: roomId);
+        },
+      ),
+      GoRoute(
+        path: '/chats',
+        builder: (context, state) => const ChatInboxScreen(),
+      ),
+      GoRoute(
+        path: '/chats/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          final room = state.extra as ChatRoomModel?;
+          return ChatConversationScreen(roomId: id, room: room);
+        },
+      ),
     ],
-    redirect: (context, state) {
-      final isAuth = authState.isAuthenticated;
-      final isLoggingIn = state.matchedLocation == '/login' ||
-          state.matchedLocation == '/register' ||
-          state.matchedLocation == '/verify-email';
-
-      // Public marketplace browsing is permitted
-      final isPublicRoute = state.matchedLocation == '/home' ||
-          state.matchedLocation == '/search' ||
-          state.matchedLocation.startsWith('/products/');
-
-      if (!isAuth && !isLoggingIn && !isPublicRoute) {
-        return '/login';
-      }
-
-      if (isAuth && isLoggingIn) {
-        return '/home';
-      }
-
-      return null;
-    },
   );
 });

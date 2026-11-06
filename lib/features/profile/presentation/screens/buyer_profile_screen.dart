@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -185,6 +185,20 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                 ),
                 child: Column(
                 children: [
+                  _buildMenuItem(
+                    icon: Icons.chat_bubble_outline_rounded,
+                    title: 'Tin nhắn thương lượng',
+                    subtitle: 'Trò chuyện và trả giá với người bán',
+                    onTap: () => context.push('/chats'),
+                  ),
+                  const Divider(height: 1, indent: 56),
+                  _buildMenuItem(
+                    icon: Icons.handshake_outlined,
+                    title: 'Lịch sử trả giá',
+                    subtitle: 'Quản lý các đề xuất thương lượng giá',
+                    onTap: () => context.push('/negotiations'),
+                  ),
+                  const Divider(height: 1, indent: 56),
                   _buildMenuItem(
                     icon: Icons.receipt_long_outlined,
                     title: 'Đơn mua của tôi',
