@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../domain/negotiation_model.dart';
 import '../negotiation_providers.dart';
 
 class MakeOfferDialog extends ConsumerStatefulWidget {

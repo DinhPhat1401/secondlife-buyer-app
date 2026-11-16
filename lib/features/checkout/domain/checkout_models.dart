@@ -1,5 +1,17 @@
 import 'package:intl/intl.dart';
 
+class GeocodedAddressModel {
+  final String address;
+  final double latitude;
+  final double longitude;
+
+  const GeocodedAddressModel({
+    required this.address,
+    required this.latitude,
+    required this.longitude,
+  });
+}
+
 class DeliveryAddressModel {
   final String name;
   final String phone;
@@ -15,20 +27,34 @@ class DeliveryAddressModel {
     required this.address,
   });
 
+  bool get isValid =>
+      address.trim().isNotEmpty &&
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude >= -90 &&
+      latitude <= 90 &&
+      longitude >= -180 &&
+      longitude <= 180 &&
+      (latitude != 0 || longitude != 0);
+
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'phone': phone,
-        'latitude': latitude,
-        'longitude': longitude,
-        'address': address,
-      };
+    'name': name,
+    'phone': phone,
+    'latitude': latitude,
+    'longitude': longitude,
+    'address': address,
+  };
 
   factory DeliveryAddressModel.fromJson(Map<String, dynamic> json) {
     return DeliveryAddressModel(
       name: json['name']?.toString() ?? '',
       phone: json['phone']?.toString() ?? '',
-      latitude: (json['latitude'] is num) ? (json['latitude'] as num).toDouble() : 21.0285,
-      longitude: (json['longitude'] is num) ? (json['longitude'] as num).toDouble() : 105.8542,
+      latitude: (json['latitude'] is num)
+          ? (json['latitude'] as num).toDouble()
+          : 0.0,
+      longitude: (json['longitude'] is num)
+          ? (json['longitude'] as num).toDouble()
+          : 0.0,
       address: json['address']?.toString() ?? '',
     );
   }
@@ -77,10 +103,18 @@ class ShippingQuoteModel {
     return ShippingQuoteModel(
       quoteId: (json['quoteId'] ?? '').toString(),
       leg: json['leg']?.toString(),
-      shippingFee: (json['shippingFee'] is num) ? (json['shippingFee'] as num).toDouble() : 0.0,
-      productPrice: (json['productPrice'] is num) ? (json['productPrice'] as num).toDouble() : 0.0,
-      totalPayable: (json['totalPayable'] is num) ? (json['totalPayable'] as num).toDouble() : 0.0,
-      insuranceValue: (json['insuranceValue'] is num) ? (json['insuranceValue'] as num).toDouble() : null,
+      shippingFee: (json['shippingFee'] is num)
+          ? (json['shippingFee'] as num).toDouble()
+          : 0.0,
+      productPrice: (json['productPrice'] is num)
+          ? (json['productPrice'] as num).toDouble()
+          : 0.0,
+      totalPayable: (json['totalPayable'] is num)
+          ? (json['totalPayable'] as num).toDouble()
+          : 0.0,
+      insuranceValue: (json['insuranceValue'] is num)
+          ? (json['insuranceValue'] as num).toDouble()
+          : null,
       expiresAt: expAt,
       serviceType: json['serviceType']?.toString(),
       provider: json['provider']?.toString() ?? 'Lalamove',
@@ -89,17 +123,29 @@ class ShippingQuoteModel {
   }
 
   String get formattedShippingFee {
-    final f = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
+    final f = NumberFormat.currency(
+      locale: 'vi_VN',
+      symbol: '₫',
+      decimalDigits: 0,
+    );
     return f.format(shippingFee);
   }
 
   String get formattedProductPrice {
-    final f = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
+    final f = NumberFormat.currency(
+      locale: 'vi_VN',
+      symbol: '₫',
+      decimalDigits: 0,
+    );
     return f.format(productPrice);
   }
 
   String get formattedTotalPayable {
-    final f = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
+    final f = NumberFormat.currency(
+      locale: 'vi_VN',
+      symbol: '₫',
+      decimalDigits: 0,
+    );
     return f.format(totalPayable);
   }
 }
@@ -180,7 +226,8 @@ class OrderBankPaymentResponse {
 
     DateTime expAt;
     if (json['expiresAt'] != null) {
-      expAt = DateTime.tryParse(json['expiresAt'].toString()) ??
+      expAt =
+          DateTime.tryParse(json['expiresAt'].toString()) ??
           DateTime.now().add(const Duration(minutes: 15));
     } else {
       expAt = DateTime.now().add(const Duration(minutes: 15));
@@ -201,7 +248,8 @@ class OrderBankPaymentResponse {
       remainingAmount: remaining > 0 ? remaining : total,
       walletCreditedAmount: walletCredited,
       transferContent: (json['transferContent'] ?? '').toString(),
-      bankAccountName: (json['bankAccountName'] ?? 'CONG TY SECONDLIFE').toString(),
+      bankAccountName: (json['bankAccountName'] ?? 'CONG TY SECONDLIFE')
+          .toString(),
       bankAccountNumber: (json['bankAccountNumber'] ?? '').toString(),
       bankName: (json['bankName'] ?? 'MBBank').toString(),
       expiresAt: expAt,
@@ -211,7 +259,8 @@ class OrderBankPaymentResponse {
 
   /// Đường dẫn mã VietQR tự động theo cấu hình SePay
   String get qrCodeUrl {
-    final amountInt = (remainingAmount > 0 ? remainingAmount : totalAmount).toInt();
+    final amountInt = (remainingAmount > 0 ? remainingAmount : totalAmount)
+        .toInt();
     return 'https://qr.sepay.vn/img?acc=$bankAccountNumber&bank=$bankName&amount=$amountInt&des=$transferContent';
   }
 

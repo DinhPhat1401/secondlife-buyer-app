@@ -8,6 +8,8 @@ import '../../features/auth/presentation/verify_email_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import '../../features/checkout/presentation/screens/checkout_screen.dart';
 import '../../features/checkout/presentation/screens/order_bank_transfer_screen.dart';
+import '../../features/checkout/presentation/screens/delivery_address_picker_screen.dart';
+import '../../features/checkout/domain/checkout_models.dart';
 import '../../features/dashboard/presentation/buyer_main_screen.dart';
 import '../../features/marketplace/presentation/screens/product_detail_screen.dart';
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
@@ -23,10 +25,7 @@ class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
 
   RouterNotifier(this._ref) {
-    _ref.listen<AuthState>(
-      authNotifierProvider,
-      (_, _) => notifyListeners(),
-    );
+    _ref.listen<AuthState>(authNotifierProvider, (_, _) => notifyListeners());
   }
 
   String? redirect(BuildContext context, GoRouterState state) {
@@ -36,12 +35,14 @@ class RouterNotifier extends ChangeNotifier {
 
     final authState = _ref.read(authNotifierProvider);
     final isAuth = authState.isAuthenticated;
-    final isLoggingIn = state.matchedLocation == '/login' ||
+    final isLoggingIn =
+        state.matchedLocation == '/login' ||
         state.matchedLocation == '/register' ||
         state.matchedLocation == '/verify-email';
 
     // Public marketplace browsing is permitted
-    final isPublicRoute = state.matchedLocation == '/home' ||
+    final isPublicRoute =
+        state.matchedLocation == '/home' ||
         state.matchedLocation == '/search' ||
         state.matchedLocation.startsWith('/products/');
 
@@ -73,10 +74,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/splash',
         builder: (context, state) => const SplashScreen(),
       ),
-      GoRoute(
-        path: '/login',
-        builder: (context, state) => const LoginScreen(),
-      ),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
@@ -121,6 +119,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           final postId = state.uri.queryParameters['postId'] ?? '';
           final negotiationId = state.uri.queryParameters['negotiationId'];
           return CheckoutScreen(postId: postId, negotiationId: negotiationId);
+        },
+      ),
+      GoRoute(
+        path: '/checkout/address',
+        builder: (context, state) {
+          final address = state.extra;
+          if (address is! DeliveryAddressModel) {
+            return const BuyerMainScreen(initialIndex: 0);
+          }
+          return DeliveryAddressPickerScreen(initialAddress: address);
         },
       ),
       GoRoute(

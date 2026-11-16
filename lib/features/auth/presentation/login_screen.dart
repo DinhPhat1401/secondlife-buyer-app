@@ -298,6 +298,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       borderRadius: BorderRadius.circular(20),
                       onTap: _showServerUrlDialog,
                       child: Container(
+                        constraints: const BoxConstraints(maxWidth: 320),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
                           color: Colors.grey.shade100,
@@ -309,9 +310,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           children: [
                             const Icon(Icons.dns_outlined, size: 14, color: AppColors.textMuted),
                             const SizedBox(width: 6),
-                            Text(
-                              AppConfig.baseUrl,
-                              style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                            Flexible(
+                              child: Text(
+                                AppConfig.baseUrl,
+                                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             const SizedBox(width: 4),
                             const Icon(Icons.tune, size: 12, color: AppColors.textMuted),

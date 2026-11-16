@@ -58,12 +58,12 @@ class MarketplaceProductModel {
       id: (json['id'] ?? json['postId'] ?? '').toString(),
       postId: (json['postId'] ?? json['id'] ?? '').toString(),
       sellerId: (json['sellerId'] ?? '').toString(),
-      sellerName: json['sellerName']?.toString() ?? 'Người bán SecondLife',
+      sellerName: json['sellerName']?.toString() ?? '',
       sellerAvatar: json['sellerAvatar']?.toString(),
       sellerAddress: json['sellerAddress']?.toString(),
       categoryId: json['categoryId']?.toString(),
       itemId: json['itemId']?.toString(),
-      title: json['title']?.toString() ?? 'Sản phẩm gia dụng',
+      title: json['title']?.toString() ?? '',
       description: json['description']?.toString() ?? '',
       itemCondition: json['itemCondition']?.toString(),
       imageUrl: rawImg ?? (images.isNotEmpty ? images.first : null),
@@ -77,7 +77,7 @@ class MarketplaceProductModel {
   String get primaryImage {
     if (imageUrl != null && imageUrl!.isNotEmpty) return imageUrl!;
     if (imageUrls.isNotEmpty) return imageUrls.first;
-    return 'https://images.unsplash.com/photo-1584269600464-37b1b58a9fe7?w=500&auto=format&fit=crop&q=60';
+    return '';
   }
 
   String get formattedPrice {

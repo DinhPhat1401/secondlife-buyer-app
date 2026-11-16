@@ -8,6 +8,7 @@ import '../../../../core/utils/address_formatter.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
 import '../../domain/marketplace_models.dart';
 import '../marketplace_providers.dart';
+import '../widgets/report_listing_dialog.dart';
 
 class ProductDetailScreen extends ConsumerStatefulWidget {
   final String postId;
@@ -41,6 +42,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               );
             },
           ),
+          IconButton(
+            icon: const Icon(Icons.flag_outlined),
+            tooltip: 'Báo cáo vi phạm',
+            onPressed: () => showReportListingDialog(context, widget.postId),
+          ),
         ],
       ),
       body: productAsync.when(
@@ -64,7 +70,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   }
 
   Widget _buildContent(BuildContext context, MarketplaceProductModel product) {
-    final images = product.imageUrls.isNotEmpty ? product.imageUrls : [product.primaryImage];
+    final validImages = product.imageUrls.where((u) => u.trim().isNotEmpty).toList();
+    if (validImages.isEmpty && product.primaryImage.isNotEmpty) {
+      validImages.add(product.primaryImage);
+    }
 
     return Column(
       children: [
@@ -78,23 +87,28 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   children: [
                     SizedBox(
                       height: 320,
-                      child: PageView.builder(
-                        itemCount: images.length,
-                        onPageChanged: (idx) => setState(() => _currentImageIndex = idx),
-                        itemBuilder: (context, idx) {
-                          return CachedNetworkImage(
-                            imageUrl: images[idx],
-                            fit: BoxFit.cover,
-                            placeholder: (_, __) => Container(color: Colors.grey.shade200),
-                            errorWidget: (_, __, ___) => Container(
+                      child: validImages.isNotEmpty
+                          ? PageView.builder(
+                              itemCount: validImages.length,
+                              onPageChanged: (idx) => setState(() => _currentImageIndex = idx),
+                              itemBuilder: (context, idx) {
+                                return CachedNetworkImage(
+                                  imageUrl: validImages[idx],
+                                  fit: BoxFit.cover,
+                                  placeholder: (_, __) => Container(color: Colors.grey.shade200),
+                                  errorWidget: (_, __, ___) => Container(
+                                    color: Colors.grey.shade200,
+                                    child: const Icon(Icons.broken_image, size: 64, color: Colors.grey),
+                                  ),
+                                );
+                              },
+                            )
+                          : Container(
                               color: Colors.grey.shade200,
-                              child: const Icon(Icons.broken_image, size: 64, color: Colors.grey),
+                              child: const Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey),
                             ),
-                          );
-                        },
-                      ),
                     ),
-                    if (images.length > 1)
+                    if (validImages.length > 1)
                       Positioned(
                         bottom: 12,
                         right: 16,
@@ -105,7 +119,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: Text(
-                            '${_currentImageIndex + 1}/${images.length}',
+                            '${_currentImageIndex + 1}/${validImages.length}',
                             style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
                           ),
                         ),

@@ -12,32 +12,39 @@ final checkoutRepositoryProvider = Provider<CheckoutRepository>((ref) {
 
 class SelectedDeliveryAddressNotifier extends Notifier<DeliveryAddressModel> {
   @override
-  DeliveryAddressModel build() => DeliveryAddressModel(
-        name: 'Người mua SecondLife',
-        phone: '0988776655',
-        latitude: 10.8752,
-        longitude: 106.8007,
-        address: 'Đường Lưu Hữu Phước, Phường Đông Hòa, Dĩ An, TP. Hồ Chí Minh',
-      );
+  DeliveryAddressModel build() {
+    final user = ref.watch(authNotifierProvider).user;
+    return DeliveryAddressModel(
+      name: user?.fullName ?? '',
+      phone: user?.phone ?? '',
+      latitude: 0,
+      longitude: 0,
+      address: '',
+    );
+  }
 
   void setAddress(DeliveryAddressModel address) => state = address;
 }
 
 final selectedDeliveryAddressProvider =
     NotifierProvider<SelectedDeliveryAddressNotifier, DeliveryAddressModel>(
-        SelectedDeliveryAddressNotifier.new);
+      SelectedDeliveryAddressNotifier.new,
+    );
 
-final shippingQuoteProvider = FutureProvider.family<ShippingQuoteModel,
-    ({String postId, String? negotiationId})>((ref, arg) async {
-  final repo = ref.watch(checkoutRepositoryProvider);
-  final address = ref.watch(selectedDeliveryAddressProvider);
+final shippingQuoteProvider =
+    FutureProvider.family<
+      ShippingQuoteModel,
+      ({String postId, String? negotiationId})
+    >((ref, arg) async {
+      final repo = ref.watch(checkoutRepositoryProvider);
+      final address = ref.watch(selectedDeliveryAddressProvider);
 
-  return repo.getShippingQuote(
-    postId: arg.postId,
-    address: address,
-    negotiationId: arg.negotiationId,
-  );
-});
+      return repo.getShippingQuote(
+        postId: arg.postId,
+        address: address,
+        negotiationId: arg.negotiationId,
+      );
+    });
 
 class CheckoutState {
   final bool isSubmitting;
@@ -90,7 +97,8 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       );
 
       final result = await repo.createOrder(request);
-      final orderId = result['id']?.toString() ??
+      final orderId =
+          result['id']?.toString() ??
           result['orderId']?.toString() ??
           'order-created';
 
@@ -109,7 +117,10 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
 }
 
 final orderBankPaymentProvider =
-    FutureProvider.family<OrderBankPaymentResponse, String>((ref, orderId) async {
-  final repo = ref.watch(checkoutRepositoryProvider);
-  return repo.getOrderBankPayment(orderId);
-});
+    FutureProvider.family<OrderBankPaymentResponse, String>((
+      ref,
+      orderId,
+    ) async {
+      final repo = ref.watch(checkoutRepositoryProvider);
+      return repo.getOrderBankPayment(orderId);
+    });

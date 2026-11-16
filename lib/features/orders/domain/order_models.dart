@@ -177,10 +177,10 @@ class BuyerOrderModel {
       id: json['id'] ?? '',
       orderNumber: json['orderNumber'],
       postId: json['postId'],
-      postTitle: json['postTitle'] ?? json['productTitle'] ?? json['title'] ?? 'Đơn hàng đồ gia dụng',
+      postTitle: json['postTitle'] ?? json['productTitle'] ?? json['title'] ?? '',
       postThumbnail: json['postThumbnail'] ?? json['thumbnail'] ?? json['imageUrl'],
       sellerId: json['sellerId'] ?? '',
-      sellerName: json['sellerName'] ?? 'Người bán SecondLife',
+      sellerName: json['sellerName'] ?? '',
       sellerPhone: json['sellerPhone'],
       deliveryAddress: addr,
       itemPrice: itemPrice,
@@ -199,6 +199,9 @@ class BuyerOrderModel {
       inspectionFeeBuyerShare: feeShare,
     );
   }
+
+  String get productTitle => postTitle;
+  String? get primaryImage => postThumbnail;
 
   bool get canConfirmDelivered => status == OrderStatus.shipping;
   bool get canCancel => status == OrderStatus.pending;

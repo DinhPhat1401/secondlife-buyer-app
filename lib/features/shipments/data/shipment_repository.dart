@@ -1,20 +1,41 @@
-﻿import 'package:secondlife_app_buyer/core/network/api_client.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:secondlife_app_buyer/core/network/api_client.dart';
 import 'package:secondlife_app_buyer/core/network/api_endpoints.dart';
 import 'package:secondlife_app_buyer/core/network/error_handler.dart';
+import 'package:secondlife_app_buyer/features/auth/presentation/auth_providers.dart';
 import '../domain/shipment_models.dart';
 import '../domain/tamper_seal_model.dart';
+
+final shipmentRepositoryProvider = Provider<ShipmentRepository>((ref) {
+  final client = ref.watch(apiClientProvider);
+  return ShipmentRepository(client: client);
+});
 
 class ShipmentRepository {
   final ApiClient client;
 
   ShipmentRepository({required this.client});
 
+  List<Map<String, dynamic>> _extractList(dynamic raw) {
+    if (raw == null) return [];
+    if (raw is List) {
+      return raw.whereType<Map<String, dynamic>>().toList();
+    }
+    if (raw is Map<String, dynamic>) {
+      final inner = raw['data'] ?? raw['items'] ?? raw['content'] ?? raw['shipments'] ?? raw['events'];
+      if (inner is List) {
+        return inner.whereType<Map<String, dynamic>>().toList();
+      }
+    }
+    return [];
+  }
+
   Future<ShipmentTrackingModel> getTracking(String shipmentId) async {
     final response = await client.get<Map<String, dynamic>>(
       ApiEndpoints.shipmentTracking(shipmentId),
     );
     if (response.data == null) {
-      throw AppException(message: 'KhÃ´ng tÃ¬m tháº¥y thÃ´ng tin váº­n chuyá»ƒn cho Ä‘Æ¡n $shipmentId');
+      throw AppException(message: 'Không tìm thấy thông tin vận chuyển cho đơn $shipmentId');
     }
     final payload = response.data!['data'] ?? response.data!;
     return ShipmentTrackingModel.fromJson(payload as Map<String, dynamic>);
@@ -25,10 +46,34 @@ class ShipmentRepository {
       ApiEndpoints.shipmentSync(shipmentId),
     );
     if (response.data == null) {
-      throw AppException(message: 'Äá»“ng bá»™ hÃ nh trÃ¬nh váº­n chuyá»ƒn tháº¥t báº¡i');
+      throw AppException(message: 'Đồng bộ hành trình vận chuyển thất bại');
     }
     final payload = response.data!['data'] ?? response.data!;
     return ShipmentTrackingModel.fromJson(payload as Map<String, dynamic>);
+  }
+
+  Future<List<ShipmentTrackingModel>> getInspectionShipments(String inspectionOrderId) async {
+    final response = await client.get<dynamic>(
+      ApiEndpoints.inspectionOrderShipments(inspectionOrderId),
+    );
+    final list = _extractList(response.data);
+    return list.map(ShipmentTrackingModel.fromJson).toList();
+  }
+
+  Future<List<ShipmentTrackingModel>> getOrderShipments(String orderId) async {
+    final response = await client.get<dynamic>(
+      ApiEndpoints.orderShipments(orderId),
+    );
+    final list = _extractList(response.data);
+    return list.map(ShipmentTrackingModel.fromJson).toList();
+  }
+
+  Future<List<ShipmentTimelineEvent>> getShipmentEvents(String shipmentId) async {
+    final response = await client.get<dynamic>(
+      ApiEndpoints.shipmentEvents(shipmentId),
+    );
+    final list = _extractList(response.data);
+    return list.map(ShipmentTimelineEvent.fromJson).toList();
   }
 
   Future<TamperSealModel?> verifyTamperSeal(String sealId) async {
@@ -37,7 +82,7 @@ class ShipmentRepository {
       ApiEndpoints.inspectionSealLookup(cleanId),
     );
     if (response.data == null) {
-      throw AppException(message: 'KhÃ´ng tÃ¬m tháº¥y thÃ´ng tin tem niÃªm phong $cleanId');
+      throw AppException(message: 'Không tìm thấy thông tin tem niêm phong $cleanId');
     }
     final data = response.data!['data'] ?? response.data!;
     return TamperSealModel.fromJson(data as Map<String, dynamic>);

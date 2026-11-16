@@ -1,8 +1,7 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
-import '../../../catalog/presentation/catalog_providers.dart';
 import '../marketplace_providers.dart';
 
 class SearchFilterScreen extends ConsumerStatefulWidget {
@@ -157,18 +156,25 @@ class _SearchFilterScreenState extends ConsumerState<SearchFilterScreen> {
                           children: [
                             ClipRRect(
                               borderRadius: BorderRadius.circular(8),
-                              child: Image.network(
-                                item.primaryImage,
-                                width: 80,
-                                height: 80,
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                  width: 80,
-                                  height: 80,
-                                  color: Colors.grey.shade200,
-                                  child: const Icon(Icons.broken_image),
-                                ),
-                              ),
+                              child: item.primaryImage.isNotEmpty
+                                  ? Image.network(
+                                      item.primaryImage,
+                                      width: 80,
+                                      height: 80,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => Container(
+                                        width: 80,
+                                        height: 80,
+                                        color: Colors.grey.shade200,
+                                        child: const Icon(Icons.broken_image),
+                                      ),
+                                    )
+                                  : Container(
+                                      width: 80,
+                                      height: 80,
+                                      color: Colors.grey.shade200,
+                                      child: const Icon(Icons.inventory_2_outlined, color: Colors.grey),
+                                    ),
                             ),
                             const SizedBox(width: 12),
                             Expanded(

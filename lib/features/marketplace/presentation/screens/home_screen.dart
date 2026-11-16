@@ -456,15 +456,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             // Thumbnail
             AspectRatio(
               aspectRatio: 1.1,
-              child: CachedNetworkImage(
-                imageUrl: product.primaryImage,
-                fit: BoxFit.cover,
-                placeholder: (_, __) => Container(color: Colors.grey.shade200),
-                errorWidget: (_, __, ___) => Container(
-                  color: Colors.grey.shade200,
-                  child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
-                ),
-              ),
+              child: product.primaryImage.isNotEmpty
+                  ? CachedNetworkImage(
+                      imageUrl: product.primaryImage,
+                      fit: BoxFit.cover,
+                      placeholder: (_, __) => Container(color: Colors.grey.shade200),
+                      errorWidget: (_, __, ___) => Container(
+                        color: Colors.grey.shade200,
+                        child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
+                      ),
+                    )
+                  : Container(
+                      color: Colors.grey.shade200,
+                      child: const Icon(Icons.inventory_2_outlined, color: Colors.grey),
+                    ),
             ),
 
             // Info

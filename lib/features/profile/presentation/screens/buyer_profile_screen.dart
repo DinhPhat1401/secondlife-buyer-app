@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/presentation/auth_providers.dart';
-import '../../../shipments/presentation/screens/shipment_tracking_screen.dart';
+import '../../../shipments/data/shipment_repository.dart';
 import '../../../shipments/presentation/widgets/tamper_seal_lookup_sheet.dart';
 import '../../../wallet/presentation/wallet_providers.dart';
 import '../../../wallet/presentation/widgets/vietqr_deposit_sheet.dart';
@@ -60,7 +60,9 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          user?.fullName.isNotEmpty == true ? user!.fullName : 'Người mua SecondLife',
+                          user?.fullName.isNotEmpty == true
+                              ? user!.fullName
+                              : (user?.email.isNotEmpty == true ? user!.email : 'Chưa cập nhật tên'),
                           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                         ),
                         const SizedBox(height: 3),

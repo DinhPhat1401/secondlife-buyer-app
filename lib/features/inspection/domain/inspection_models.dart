@@ -1,3 +1,4 @@
+import 'dart:convert';
 import '../../checkout/domain/checkout_models.dart';
 
 enum InspectionOrderType {
@@ -27,6 +28,65 @@ enum InspectionFeePayer {
     if (code == 'BUYER_PAYS') return InspectionFeePayer.buyerPays;
     if (code == 'SELLER_PAYS') return InspectionFeePayer.sellerPays;
     return InspectionFeePayer.split5050;
+  }
+}
+
+class InspectionCenterModel {
+  final String id;
+  final String name;
+  final String? city;
+  final String? address;
+  final String? phone;
+  final double? latitude;
+  final double? longitude;
+  final bool shippingAddressConfigured;
+
+  const InspectionCenterModel({
+    required this.id,
+    required this.name,
+    this.city,
+    this.address,
+    this.phone,
+    this.latitude,
+    this.longitude,
+    this.shippingAddressConfigured = true,
+  });
+
+  factory InspectionCenterModel.fromJson(Map<String, dynamic> json) {
+    return InspectionCenterModel(
+      id: json['id']?.toString() ?? '',
+      name: json['name']?.toString() ?? 'Trung Tâm Kiểm Định SecondLife',
+      city: json['city']?.toString() ?? 'Hồ Chí Minh',
+      address: json['address']?.toString(),
+      phone: json['phone']?.toString(),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
+      shippingAddressConfigured: json['shippingAddressConfigured'] as bool? ?? true,
+    );
+  }
+}
+
+class ChecklistResultItemModel {
+  final String id;
+  final String title;
+  final bool? isPassed;
+  final String? note;
+
+  const ChecklistResultItemModel({
+    required this.id,
+    required this.title,
+    this.isPassed,
+    this.note,
+  });
+
+  factory ChecklistResultItemModel.fromJson(Map<String, dynamic> json) {
+    final passedVal = json['isPassed'] ?? json['passed'];
+    return ChecklistResultItemModel(
+      id: (json['id'] ?? json['itemId'] ?? '').toString(),
+      title: (json['title'] ?? json['itemTitle'] ?? json['name'] ?? 'Hạng mục kiểm định').toString(),
+      isPassed: passedVal is bool ? passedVal : null,
+      note: (json['note'] ?? json['inspectorNote'])?.toString(),
+    );
   }
 }
 
@@ -76,6 +136,12 @@ class InspectionQuoteModel {
   final double atCenterTotalFee;
   final Map<String, double> atCenterSplitOptions;
 
+  // Optional IDs from config/shippingQuote
+  final String? centerId;
+  final String? expectedFeeProposalId;
+  final String? expectedChecklistTemplateId;
+  final String? inspectionShippingQuoteId;
+
   InspectionQuoteModel({
     required this.postId,
     required this.postTitle,
@@ -91,6 +157,10 @@ class InspectionQuoteModel {
     required this.returnShippingReserveFee,
     required this.atCenterTotalFee,
     required this.atCenterSplitOptions,
+    this.centerId,
+    this.expectedFeeProposalId,
+    this.expectedChecklistTemplateId,
+    this.inspectionShippingQuoteId,
   });
 
   factory InspectionQuoteModel.fromJson(Map<String, dynamic> json) {
@@ -137,6 +207,22 @@ class InspectionQuoteModel {
       centerSplits['SELLER_PAYS'] = 0.0;
     }
 
+    String? centerIdVal;
+    String? feePropId;
+    String? checkTplId;
+    String? shipQuoteId;
+
+    if (json['inspectionConfiguration'] is Map) {
+      final cfg = json['inspectionConfiguration'] as Map;
+      centerIdVal = cfg['inspectionCenterId']?.toString();
+      feePropId = cfg['feeProposalId']?.toString();
+      checkTplId = cfg['checklistTemplateId']?.toString();
+    }
+    if (json['shippingQuote'] is Map) {
+      final sq = json['shippingQuote'] as Map;
+      shipQuoteId = sq['id']?.toString() ?? sq['quoteId']?.toString();
+    }
+
     return InspectionQuoteModel(
       postId: json['postId']?.toString() ?? '',
       postTitle: json['postTitle']?.toString() ?? '',
@@ -152,6 +238,10 @@ class InspectionQuoteModel {
       returnShippingReserveFee: retReserve,
       atCenterTotalFee: centerTotal,
       atCenterSplitOptions: centerSplits,
+      centerId: centerIdVal,
+      expectedFeeProposalId: feePropId,
+      expectedChecklistTemplateId: checkTplId,
+      inspectionShippingQuoteId: shipQuoteId,
     );
   }
 
@@ -199,9 +289,22 @@ class InspectionQuoteModel {
     }
   }
 
+  double getSellerShare(InspectionOrderType orderType, InspectionFeePayer feePayer) {
+    final map = orderType == InspectionOrderType.atHome ? atHomeSplitOptions : atCenterSplitOptions;
+    if (feePayer == InspectionFeePayer.split5050) {
+      return map['SPLIT_50_50'] ?? (getTotalFee(orderType) / 2);
+    } else if (feePayer == InspectionFeePayer.sellerPays) {
+      return map['SELLER_PAYS'] ?? getTotalFee(orderType);
+    } else {
+      return 0.0;
+    }
+  }
+
   double getTotalFee(InspectionOrderType orderType) {
     return orderType == InspectionOrderType.atHome ? atHomeTotalFee : atCenterTotalFee;
   }
+
+  bool get isQuoteValidForAtCenter => shippingToCenterFee > 0;
 }
 
 class InspectionBuyRequestModel {
@@ -211,6 +314,11 @@ class InspectionBuyRequestModel {
   final bool buyerConsentZin;
   final DeliveryAddressModel buyerDeliveryAddress;
   final String? note;
+  final String? negotiationId;
+  final String? inspectionCenterId;
+  final String? expectedFeeProposalId;
+  final String? expectedChecklistTemplateId;
+  final String? inspectionShippingQuoteId;
 
   InspectionBuyRequestModel({
     required this.postId,
@@ -219,10 +327,15 @@ class InspectionBuyRequestModel {
     required this.buyerConsentZin,
     required this.buyerDeliveryAddress,
     this.note,
+    this.negotiationId,
+    this.inspectionCenterId,
+    this.expectedFeeProposalId,
+    this.expectedChecklistTemplateId,
+    this.inspectionShippingQuoteId,
   });
 
   Map<String, dynamic> toJson() {
-    return {
+    final map = <String, dynamic>{
       'postId': postId,
       'orderType': orderType.code,
       'feePayer': feePayer.code,
@@ -256,8 +369,28 @@ class InspectionBuyRequestModel {
         'latitude': buyerDeliveryAddress.latitude,
         'longitude': buyerDeliveryAddress.longitude,
       },
-      'note': note ?? '',
     };
+
+    if (note != null && note!.trim().isNotEmpty) {
+      map['note'] = note!.trim();
+    }
+    if (negotiationId != null && negotiationId!.isNotEmpty) {
+      map['negotiationId'] = negotiationId;
+    }
+    if (orderType == InspectionOrderType.atCenter && inspectionCenterId != null && inspectionCenterId!.isNotEmpty) {
+      map['inspectionCenterId'] = inspectionCenterId;
+    }
+    if (expectedFeeProposalId != null && expectedFeeProposalId!.isNotEmpty) {
+      map['expectedFeeProposalId'] = expectedFeeProposalId;
+    }
+    if (expectedChecklistTemplateId != null && expectedChecklistTemplateId!.isNotEmpty) {
+      map['expectedChecklistTemplateId'] = expectedChecklistTemplateId;
+    }
+    if (inspectionShippingQuoteId != null && inspectionShippingQuoteId!.isNotEmpty) {
+      map['inspectionShippingQuoteId'] = inspectionShippingQuoteId;
+    }
+
+    return map;
   }
 }
 
@@ -271,10 +404,14 @@ class InspectionOrderModel {
   final String buyerId;
   final String buyerName;
   final String? buyerEmail;
+  final String? buyerPhone;
+  final String? buyerAddress;
 
   final String sellerId;
   final String sellerName;
   final String? sellerEmail;
+  final String? sellerPhone;
+  final String? sellerAddress;
 
   final String? inspectorId;
   final String? inspectorName;
@@ -282,6 +419,7 @@ class InspectionOrderModel {
   final InspectionOrderType orderType;
   final InspectionFeePayer feePayer;
   final String status;
+  final String? customerStatus;
   final String? note;
 
   final double inspectionFee;
@@ -292,16 +430,29 @@ class InspectionOrderModel {
 
   final double buyerFeeShare;
   final double sellerFeeShare;
+  final double buyerCommitmentDeposit;
+  final double initialDepositPaid;
 
   final DateTime? paymentDeadline;
   final DateTime? buyerPaidAt;
   final DateTime? sellerPaidAt;
+  final DateTime? feeSettledAt;
 
   final DateTime? appointmentScheduledAt;
+  final String? appointmentShift;
+  final String? appointmentStatus;
+  final String? appointmentNote;
+  final DateTime? counterScheduledAt;
+  final String? counterShift;
+  final String? counterNote;
+  final String? appointmentRejectionReason;
+  final DateTime? homeCheckedInAt;
 
   final String? checklistResultJson;
+  final List<ChecklistResultItemModel> checklistResults;
   final String? videoProofUrl;
   final String? unboxingVideoUrl;
+  final List<String> evidencePhotoUrls;
 
   final bool buyerConsentZin;
   final bool sellerConsentZin;
@@ -316,6 +467,16 @@ class InspectionOrderModel {
   final String? tamperSealId;
   final String? barcode;
 
+  final DateTime? appealDeadline;
+  final String? appealStatus;
+  final String? appealReason;
+
+  final String? inspectionCenterId;
+  final String? inspectionCenterName;
+  final String? inspectionCenterAddress;
+  final String? inspectionCenterPhone;
+
+  final String? linkedOrderId;
   final DateTime createdAt;
 
   InspectionOrderModel({
@@ -327,14 +488,19 @@ class InspectionOrderModel {
     required this.buyerId,
     required this.buyerName,
     this.buyerEmail,
+    this.buyerPhone,
+    this.buyerAddress,
     required this.sellerId,
     required this.sellerName,
     this.sellerEmail,
+    this.sellerPhone,
+    this.sellerAddress,
     this.inspectorId,
     this.inspectorName,
     required this.orderType,
     required this.feePayer,
     required this.status,
+    this.customerStatus,
     this.note,
     this.inspectionFee = 0.0,
     this.travelDistanceKm = 0.0,
@@ -343,13 +509,26 @@ class InspectionOrderModel {
     this.returnShippingReserveFee = 0.0,
     this.buyerFeeShare = 0.0,
     this.sellerFeeShare = 0.0,
+    this.buyerCommitmentDeposit = 0.0,
+    this.initialDepositPaid = 0.0,
     this.paymentDeadline,
     this.buyerPaidAt,
     this.sellerPaidAt,
+    this.feeSettledAt,
     this.appointmentScheduledAt,
+    this.appointmentShift,
+    this.appointmentStatus,
+    this.appointmentNote,
+    this.counterScheduledAt,
+    this.counterShift,
+    this.counterNote,
+    this.appointmentRejectionReason,
+    this.homeCheckedInAt,
     this.checklistResultJson,
+    this.checklistResults = const [],
     this.videoProofUrl,
     this.unboxingVideoUrl,
+    this.evidencePhotoUrls = const [],
     this.buyerConsentZin = false,
     this.sellerConsentZin = false,
     this.finalPaymentDeadline,
@@ -360,6 +539,14 @@ class InspectionOrderModel {
     this.conditionGrade,
     this.tamperSealId,
     this.barcode,
+    this.appealDeadline,
+    this.appealStatus,
+    this.appealReason,
+    this.inspectionCenterId,
+    this.inspectionCenterName,
+    this.inspectionCenterAddress,
+    this.inspectionCenterPhone,
+    this.linkedOrderId,
     required this.createdAt,
   });
 
@@ -378,24 +565,55 @@ class InspectionOrderModel {
             .toList() ??
         [];
 
+    List<String> photos = [];
+    if (json['evidencePhotoUrls'] is List) {
+      photos = (json['evidencePhotoUrls'] as List).map((e) => e.toString()).toList();
+    }
+    final noteStr = json['note']?.toString();
+    if (photos.isEmpty && noteStr != null && noteStr.contains('[Photos: [')) {
+      final match = RegExp(r'\[Photos: \[(.*?)\]\]').firstMatch(noteStr);
+      if (match != null && match.group(1) != null) {
+        photos = match.group(1)!.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+      }
+    }
+
+    List<ChecklistResultItemModel> parsedChecklist = [];
+    final rawChecklist = json['checklistResultJson'];
+    if (rawChecklist != null) {
+      try {
+        final decoded = rawChecklist is String ? jsonDecode(rawChecklist) : rawChecklist;
+        if (decoded is List) {
+          parsedChecklist = decoded
+              .whereType<Map<String, dynamic>>()
+              .map(ChecklistResultItemModel.fromJson)
+              .toList();
+        }
+      } catch (_) {}
+    }
+
     return InspectionOrderModel(
       id: json['id']?.toString() ?? '',
       postId: json['postId']?.toString() ?? '',
-      postTitle: json['postTitle']?.toString() ?? 'Sản phẩm kiểm định',
+      postTitle: json['postTitle']?.toString() ?? '',
       postImageUrls: imgs,
       postPrice: (json['postPrice'] as num?)?.toDouble() ?? 0.0,
       buyerId: json['buyerId']?.toString() ?? '',
-      buyerName: json['buyerName']?.toString() ?? 'Người mua SecondLife',
+      buyerName: json['buyerName']?.toString() ?? '',
       buyerEmail: json['buyerEmail']?.toString(),
+      buyerPhone: json['buyerPhone']?.toString(),
+      buyerAddress: json['buyerAddress']?.toString(),
       sellerId: json['sellerId']?.toString() ?? '',
-      sellerName: json['sellerName']?.toString() ?? 'Người bán SecondLife',
+      sellerName: json['sellerName']?.toString() ?? '',
       sellerEmail: json['sellerEmail']?.toString(),
+      sellerPhone: json['sellerPhone']?.toString(),
+      sellerAddress: json['sellerAddress']?.toString(),
       inspectorId: json['inspectorId']?.toString(),
       inspectorName: json['inspectorName']?.toString(),
       orderType: InspectionOrderType.fromCode(json['orderType']?.toString()),
       feePayer: InspectionFeePayer.fromCode(json['feePayer']?.toString()),
       status: json['status']?.toString() ?? 'WAITING_SELLER_APPROVAL',
-      note: json['note']?.toString(),
+      customerStatus: json['customerStatus']?.toString(),
+      note: noteStr,
       inspectionFee: (json['inspectionFee'] as num?)?.toDouble() ?? 0.0,
       travelDistanceKm: (json['travelDistanceKm'] as num?)?.toDouble() ?? 0.0,
       travelFee: (json['travelFee'] as num?)?.toDouble() ?? 0.0,
@@ -403,13 +621,26 @@ class InspectionOrderModel {
       returnShippingReserveFee: (json['returnShippingReserveFee'] as num?)?.toDouble() ?? 0.0,
       buyerFeeShare: (json['buyerFeeShare'] as num?)?.toDouble() ?? 0.0,
       sellerFeeShare: (json['sellerFeeShare'] as num?)?.toDouble() ?? 0.0,
+      buyerCommitmentDeposit: (json['buyerCommitmentDeposit'] as num?)?.toDouble() ?? 0.0,
+      initialDepositPaid: (json['initialDepositPaid'] as num?)?.toDouble() ?? 0.0,
       paymentDeadline: parseDate(json['paymentDeadline']),
       buyerPaidAt: parseDate(json['buyerPaidAt']),
       sellerPaidAt: parseDate(json['sellerPaidAt']),
+      feeSettledAt: parseDate(json['feeSettledAt']),
       appointmentScheduledAt: parseDate(json['appointmentScheduledAt']),
+      appointmentShift: json['appointmentShift']?.toString(),
+      appointmentStatus: json['appointmentStatus']?.toString(),
+      appointmentNote: json['appointmentNote']?.toString(),
+      counterScheduledAt: parseDate(json['counterScheduledAt']),
+      counterShift: json['counterShift']?.toString(),
+      counterNote: json['counterNote']?.toString(),
+      appointmentRejectionReason: json['appointmentRejectionReason']?.toString(),
+      homeCheckedInAt: parseDate(json['homeCheckedInAt']),
       checklistResultJson: json['checklistResultJson']?.toString(),
+      checklistResults: parsedChecklist,
       videoProofUrl: json['videoProofUrl']?.toString(),
       unboxingVideoUrl: json['unboxingVideoUrl']?.toString(),
+      evidencePhotoUrls: photos,
       buyerConsentZin: json['buyerConsentZin'] == true,
       sellerConsentZin: json['sellerConsentZin'] == true,
       finalPaymentDeadline: parseDate(json['finalPaymentDeadline']),
@@ -420,17 +651,30 @@ class InspectionOrderModel {
       conditionGrade: json['conditionGrade']?.toString(),
       tamperSealId: json['tamperSealId']?.toString(),
       barcode: json['barcode']?.toString(),
+      appealDeadline: parseDate(json['appealDeadline']),
+      appealStatus: json['appealStatus']?.toString(),
+      appealReason: json['appealReason']?.toString(),
+      inspectionCenterId: json['inspectionCenterId']?.toString(),
+      inspectionCenterName: json['inspectionCenterName']?.toString(),
+      inspectionCenterAddress: json['inspectionCenterAddress']?.toString(),
+      inspectionCenterPhone: json['inspectionCenterPhone']?.toString(),
+      linkedOrderId: json['linkedOrderId']?.toString(),
       createdAt: parseDate(json['createdAt']) ?? DateTime.now(),
     );
   }
 
   bool get isWaitingFeePayment => status == 'WAITING_FEE_PAYMENT';
   bool get isWaitingSellerApproval => status == 'WAITING_SELLER_APPROVAL';
+  bool get isWaitingBuyerApproval => status == 'WAITING_BUYER_APPROVAL';
   bool get isPassed => status == 'PASSED';
   bool get isFailed => status == 'FAILED';
   bool get isInspecting => status == 'INSPECTING';
   bool get isScheduled => status == 'SCHEDULED' || status == 'CONFIRMED_PENDING_DISPATCH';
   bool get isCompleted => status == 'COMPLETED';
+  bool get isCancelled => status == 'CANCELLED' || status == 'PAYMENT_EXPIRED';
+
+  bool get isAtHome => orderType == InspectionOrderType.atHome;
+  bool get isAtCenter => orderType == InspectionOrderType.atCenter;
 
   bool get buyerNeedsToPayFee => isWaitingFeePayment && buyerPaidAt == null;
   bool get buyerNeedsFinalPayment => isPassed && finalPaymentPaidAt == null;
@@ -439,12 +683,14 @@ class InspectionOrderModel {
     switch (status) {
       case 'WAITING_SELLER_APPROVAL':
         return 'Chờ Người Bán Duyệt';
+      case 'WAITING_BUYER_APPROVAL':
+        return 'Chờ Bạn Phản Hồi Đề Xuất';
       case 'WAITING_FEE_PAYMENT':
         return 'Chờ Ký Quỹ Phí (6h)';
       case 'CONFIRMED_PENDING_DISPATCH':
-        return 'Chờ Điều Phối KTV';
+        return isAtHome ? 'Chờ Điều Phối KTV' : 'Chờ Giao Hub';
       case 'SCHEDULED':
-        return 'Đã Lên Lịch Hẹn KTV';
+        return isAtHome ? 'Đã Lên Lịch Hẹn KTV' : 'Hub Đã Tiếp Nhận';
       case 'SHIPPING_TO_CENTER':
         return 'Đang Chuyển Về Hub';
       case 'INSPECTING':
