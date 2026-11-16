@@ -98,7 +98,16 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/orders',
-        builder: (context, state) => const BuyerMainScreen(initialIndex: 2),
+        builder: (context, state) {
+          final extra = state.extra as Map<String, dynamic>?;
+          final tab = extra?['tab'] as int? ?? 0;
+          return BuyerMainScreen(initialIndex: 2, initialOrderTab: tab);
+        },
+      ),
+      GoRoute(
+        path: '/inspection-orders',
+        builder: (context, state) =>
+            const BuyerMainScreen(initialIndex: 2, initialOrderTab: 1),
       ),
       GoRoute(
         path: '/profile',

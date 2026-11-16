@@ -18,7 +18,8 @@ import '../../domain/order_models.dart';
 import '../buyer_order_providers.dart';
 
 class BuyerOrdersScreen extends ConsumerStatefulWidget {
-  const BuyerOrdersScreen({super.key});
+  final int initialTabIndex;
+  const BuyerOrdersScreen({super.key, this.initialTabIndex = 0});
 
   @override
   ConsumerState<BuyerOrdersScreen> createState() => _BuyerOrdersScreenState();
@@ -37,7 +38,11 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
   @override
   void initState() {
     super.initState();
-    _mainTabController = TabController(length: 2, vsync: this);
+    _mainTabController = TabController(
+      length: 2,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 1),
+    );
   }
 
   @override

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../marketplace/presentation/screens/home_screen.dart';
@@ -8,8 +8,13 @@ import '../../profile/presentation/screens/buyer_profile_screen.dart';
 
 class BuyerMainScreen extends ConsumerStatefulWidget {
   final int initialIndex;
+  final int initialOrderTab;
 
-  const BuyerMainScreen({super.key, this.initialIndex = 0});
+  const BuyerMainScreen({
+    super.key,
+    this.initialIndex = 0,
+    this.initialOrderTab = 0,
+  });
 
   @override
   ConsumerState<BuyerMainScreen> createState() => _BuyerMainScreenState();
@@ -17,18 +22,18 @@ class BuyerMainScreen extends ConsumerStatefulWidget {
 
 class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
   late int _currentIndex;
-
-  final List<Widget> _pages = const [
-    HomeScreen(),
-    SearchFilterScreen(),
-    BuyerOrdersScreen(),
-    BuyerProfileScreen(),
-  ];
+  late final List<Widget> _pages;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _pages = [
+      const HomeScreen(),
+      const SearchFilterScreen(),
+      BuyerOrdersScreen(initialTabIndex: widget.initialOrderTab),
+      const BuyerProfileScreen(),
+    ];
   }
 
   @override
