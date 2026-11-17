@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:secondlife_app_buyer/features/catalog/presentation/catalog_providers.dart';
@@ -9,25 +9,34 @@ import 'package:secondlife_app_buyer/features/marketplace/presentation/marketpla
 import 'package:secondlife_app_buyer/features/notifications/presentation/notification_providers.dart';
 import 'package:secondlife_app_buyer/features/orders/domain/order_models.dart';
 import 'package:secondlife_app_buyer/features/orders/presentation/buyer_order_providers.dart';
+import 'package:secondlife_app_buyer/features/inspection/presentation/inspection_providers.dart';
+import 'package:secondlife_app_buyer/features/auth/presentation/password_recovery_screen.dart';
+import 'package:secondlife_app_buyer/features/auth/presentation/change_password_dialog.dart';
+import 'package:secondlife_app_buyer/features/reports/presentation/buyer_disputes_screen.dart';
+import 'package:secondlife_app_buyer/features/reports/presentation/report_providers.dart';
 import 'package:secondlife_app_buyer/features/wallet/domain/wallet_models.dart';
 import 'package:secondlife_app_buyer/features/wallet/presentation/wallet_providers.dart';
 
 class MockBuyerOrdersNotifier extends BuyerOrdersNotifier {
   @override
-  BuyerOrdersState build() => const BuyerOrdersState(isLoading: false, orders: []);
+  BuyerOrdersState build() =>
+      const BuyerOrdersState(isLoading: false, orders: []);
+
+  @override
+  Future<void> fetchOrders() async {}
 }
 
 class MockSellerWalletNotifier extends SellerWalletNotifier {
   @override
   SellerWalletState build() => SellerWalletState(
-        isLoading: false,
-        wallet: SellerWalletModel(
-          id: 'w-1',
-          userId: 'u-1',
-          balance: 2500000,
-          updatedAt: DateTime.now(),
-        ),
-      );
+    isLoading: false,
+    wallet: SellerWalletModel(
+      id: 'w-1',
+      userId: 'u-1',
+      balance: 2500000,
+      updatedAt: DateTime.now(),
+    ),
+  );
 }
 
 void main() {
@@ -56,7 +65,7 @@ void main() {
       expect(product.id, 'post-101');
       expect(product.sellerName, 'Trần Văn An');
       expect(product.price, 1200000);
-      expect(product.conditionLabel, 'Như mới (99%)');
+      expect(product.conditionLabel, 'Như mới');
       expect(product.primaryImage, 'https://example.com/img1.jpg');
       expect(product.formattedPrice, contains('1.200.000'));
     });
@@ -143,19 +152,143 @@ void main() {
   });
 
   group('Buyer UI Smoke Tests', () {
-    testWidgets('Renders BuyerMainScreen with all 4 navigation tabs', (tester) async {
+    testWidgets('Password recovery shows the Web required fields', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        const ProviderScope(child: MaterialApp(home: PasswordRecoveryScreen())),
+      );
+
+      expect(find.text('Địa chỉ Email tài khoản *'), findsOneWidget);
+      expect(find.text('Mã xác thực OTP (6 chữ số) *'), findsOneWidget);
+      expect(find.text('Mật khẩu mới *'), findsOneWidget);
+      expect(find.text('Nhập lại mật khẩu mới *'), findsOneWidget);
+      expect(find.text('Gửi mã OTP'), findsOneWidget);
+      expect(find.text('Xác nhận đổi mật khẩu'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Change password exposes the Web request fields', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(home: Scaffold(body: ChangePasswordDialog())),
+        ),
+      );
+      expect(find.text('Mật khẩu hiện tại *'), findsOneWidget);
+      expect(find.text('Mật khẩu mới *'), findsOneWidget);
+      expect(find.text('Xác nhận mật khẩu mới *'), findsOneWidget);
+      expect(find.text('Cập nhật mật khẩu'), findsOneWidget);
+    });
+
+    testWidgets('Buyer disputes has an empty state and create action', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            buyerReportsProvider.overrideWith((ref) async => []),
+            buyerOrdersNotifierProvider.overrideWith(
+              MockBuyerOrdersNotifier.new,
+            ),
+          ],
+          child: const MaterialApp(home: BuyerDisputesScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Khiếu nại của tôi'), findsOneWidget);
+      expect(find.text('Bạn chưa có khiếu nại nào.'), findsOneWidget);
+      expect(find.text('Tạo khiếu nại'), findsOneWidget);
+
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(find.text('Báo cáo & khiếu nại'), findsOneWidget);
+      expect(find.text('Chọn đơn hàng cần khiếu nại *'), findsOneWidget);
+      expect(find.text('Lý do khiếu nại *'), findsOneWidget);
+      expect(find.text('Chi tiết sự việc *'), findsOneWidget);
+      expect(find.text('Thêm ảnh bằng chứng (tùy chọn)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Buyer dispute creation adapts to supported viewports', (
+      tester,
+    ) async {
+      const viewports = <Size>[
+        Size(360, 800),
+        Size(390, 844),
+        Size(600, 900),
+        Size(768, 1024),
+        Size(1024, 768),
+        Size(1366, 768),
+        Size(1440, 900),
+        Size(1920, 1080),
+      ];
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      for (final viewport in viewports) {
+        tester.view.physicalSize = viewport;
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              buyerReportsProvider.overrideWith((ref) async => []),
+              buyerOrdersNotifierProvider.overrideWith(
+                MockBuyerOrdersNotifier.new,
+              ),
+            ],
+            child: const MaterialApp(home: BuyerDisputesScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(FloatingActionButton));
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('Chọn đơn hàng cần khiếu nại *'),
+          findsOneWidget,
+          reason: 'The form should remain available at $viewport.',
+        );
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'The dispute flow overflowed at $viewport.',
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('Renders BuyerMainScreen with all 4 navigation tabs', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             marketplacePostsProvider.overrideWith((ref) => Future.value([])),
             categoriesProvider.overrideWith((ref) => Future.value([])),
-            buyerOrdersNotifierProvider.overrideWith(MockBuyerOrdersNotifier.new),
-            sellerWalletNotifierProvider.overrideWith(MockSellerWalletNotifier.new),
+            buyerOrdersNotifierProvider.overrideWith(
+              MockBuyerOrdersNotifier.new,
+            ),
+            myBuyerInspectionOrdersProvider.overrideWith(
+              (ref) => Future.value([]),
+            ),
+            sellerWalletNotifierProvider.overrideWith(
+              MockSellerWalletNotifier.new,
+            ),
             unreadNotificationCountProvider.overrideWith((ref) => 0),
           ],
-          child: const MaterialApp(
-            home: BuyerMainScreen(),
-          ),
+          child: const MaterialApp(home: BuyerMainScreen()),
         ),
       );
 

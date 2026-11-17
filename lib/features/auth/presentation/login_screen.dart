@@ -16,8 +16,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _emailController = TextEditingController(text: 'buyer@secondlife.com');
-  final _passwordController = TextEditingController(text: 'Buyer@123456');
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _obscurePassword = true;
 
   @override
@@ -30,7 +30,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
-    final success = await ref.read(authNotifierProvider.notifier).login(
+    final success = await ref
+        .read(authNotifierProvider.notifier)
+        .login(
           email: _emailController.text,
           password: _passwordController.text,
         );
@@ -61,7 +63,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context: context,
       builder: (dialogCtx) {
         return AlertDialog(
-          title: const Text('Cấu hình URL Máy chủ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          title: const Text(
+            'Cấu hình URL Máy chủ',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -85,23 +90,56 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 runSpacing: 8,
                 children: [
                   ActionChip(
-                    avatar: const Icon(Icons.flash_on, size: 14, color: AppColors.primary),
-                    label: const Text('Ngrok Tunnel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                    onPressed: () => controller.text = 'https://clinking-slicing-visibly.ngrok-free.dev',
+                    avatar: const Icon(
+                      Icons.flash_on,
+                      size: 14,
+                      color: AppColors.primary,
+                    ),
+                    label: const Text(
+                      'Ngrok Tunnel',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: () => controller.text =
+                        'https://clinking-slicing-visibly.ngrok-free.dev',
                   ),
                   ActionChip(
-                    avatar: const Icon(Icons.usb, size: 14, color: AppColors.textSecondary),
-                    label: const Text('ADB USB (127.0.0.1)', style: TextStyle(fontSize: 12)),
+                    avatar: const Icon(
+                      Icons.usb,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                    label: const Text(
+                      'ADB USB (127.0.0.1)',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     onPressed: () => controller.text = 'http://127.0.0.1:8080',
                   ),
                   ActionChip(
-                    avatar: const Icon(Icons.wifi, size: 14, color: AppColors.textSecondary),
-                    label: const Text('Wi-Fi PC (172.16.30.181)', style: TextStyle(fontSize: 12)),
-                    onPressed: () => controller.text = 'http://172.16.30.181:8080',
+                    avatar: const Icon(
+                      Icons.wifi,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                    label: const Text(
+                      'Wi-Fi PC (172.16.30.181)',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onPressed: () =>
+                        controller.text = 'http://172.16.30.181:8080',
                   ),
                   ActionChip(
-                    avatar: const Icon(Icons.phone_android, size: 14, color: AppColors.textSecondary),
-                    label: const Text('Emulator (10.0.2.2)', style: TextStyle(fontSize: 12)),
+                    avatar: const Icon(
+                      Icons.phone_android,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                    label: const Text(
+                      'Emulator (10.0.2.2)',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     onPressed: () => controller.text = 'http://10.0.2.2:8080',
                   ),
                 ],
@@ -126,7 +164,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     setState(() {});
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text('Đã cập nhật máy chủ: ${AppConfig.baseUrl}'),
+                        content: Text(
+                          'Đã cập nhật máy chủ: ${AppConfig.baseUrl}',
+                        ),
                         behavior: SnackBarBehavior.floating,
                       ),
                     );
@@ -149,7 +189,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 24.0,
+              vertical: 20.0,
+            ),
             child: Form(
               key: _formKey,
               child: Column(
@@ -206,13 +249,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   // Email
                   SlTextField(
                     label: 'Email',
-                    hint: 'nguoimua@example.com',
+                    hint: 'user@secondlife.vn',
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
-                    prefixIcon: const Icon(Icons.email_outlined, color: AppColors.textMuted),
+                    prefixIcon: const Icon(
+                      Icons.email_outlined,
+                      color: AppColors.textMuted,
+                    ),
                     validator: (v) {
-                      if (v == null || v.trim().isEmpty) return 'Vui lòng nhập email';
-                      if (!v.contains('@')) return 'Email không đúng định dạng';
+                      if (v == null || v.trim().isEmpty)
+                        return 'Vui lòng nhập email';
+                      if (!RegExp(
+                        r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
+                      ).hasMatch(v.trim())) {
+                        return 'Email không đúng định dạng';
+                      }
                       return null;
                     },
                   ),
@@ -224,17 +275,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     hint: '••••••••',
                     controller: _passwordController,
                     obscureText: _obscurePassword,
-                    prefixIcon: const Icon(Icons.lock_outline_rounded, color: AppColors.textMuted),
+                    prefixIcon: const Icon(
+                      Icons.lock_outline_rounded,
+                      color: AppColors.textMuted,
+                    ),
                     suffixIcon: IconButton(
                       icon: Icon(
-                        _obscurePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                        _obscurePassword
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
                         color: AppColors.textMuted,
                       ),
-                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
                     ),
                     validator: (v) {
-                      if (v == null || v.isEmpty) return 'Vui lòng nhập mật khẩu';
-                      if (v.length < 6) return 'Mật khẩu phải từ 6 ký tự trở lên';
+                      if (v == null || v.isEmpty)
+                        return 'Vui lòng nhập mật khẩu';
+                      if (v.length > 72)
+                        return 'Mật khẩu không được vượt quá 72 ký tự';
                       return null;
                     },
                   ),
@@ -245,12 +304,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     alignment: Alignment.centerRight,
                     child: TextButton(
                       onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Vui lòng liên hệ hỗ trợ để đặt lại mật khẩu'),
-                            behavior: SnackBarBehavior.floating,
-                          ),
-                        );
+                        context.push('/forgot-password');
                       },
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
@@ -284,7 +338,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           style: TextStyle(
                             color: AppColors.primary,
                             fontWeight: FontWeight.bold,
-                            fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+                            fontFamily: Theme.of(
+                              context,
+                            ).textTheme.bodyMedium?.fontFamily,
                           ),
                         ),
                       ),
@@ -299,7 +355,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onTap: _showServerUrlDialog,
                       child: Container(
                         constraints: const BoxConstraints(maxWidth: 320),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
                         decoration: BoxDecoration(
                           color: Colors.grey.shade100,
                           borderRadius: BorderRadius.circular(20),
@@ -308,18 +367,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.dns_outlined, size: 14, color: AppColors.textMuted),
+                            const Icon(
+                              Icons.dns_outlined,
+                              size: 14,
+                              color: AppColors.textMuted,
+                            ),
                             const SizedBox(width: 6),
                             Flexible(
                               child: Text(
                                 AppConfig.baseUrl,
-                                style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             const SizedBox(width: 4),
-                            const Icon(Icons.tune, size: 12, color: AppColors.textMuted),
+                            const Icon(
+                              Icons.tune,
+                              size: 12,
+                              color: AppColors.textMuted,
+                            ),
                           ],
                         ),
                       ),

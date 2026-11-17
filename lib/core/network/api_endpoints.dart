@@ -171,4 +171,10 @@ class ApiEndpoints {
   static const String notificationDevices = '/api/v1/notifications/devices';
   static String notificationDeviceDelete(String token) =>
       '/api/v1/notifications/devices/$token';
+
+  // User reports and private evidence
+  static const String userReports = '/api/v1/reports';
+  static String reportListing(String postId) =>
+      '/api/v1/reports/listings/$postId';
+  static const String reportEvidence = '/api/v1/reports/evidence';
 }

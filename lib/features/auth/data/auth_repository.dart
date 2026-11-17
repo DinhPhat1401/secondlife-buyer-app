@@ -7,10 +7,7 @@ class AuthRepository {
   final ApiClient client;
   final SecureStorageService storage;
 
-  AuthRepository({
-    required this.client,
-    required this.storage,
-  });
+  AuthRepository({required this.client, required this.storage});
 
   Future<UserModel> login({
     required String email,
@@ -18,10 +15,7 @@ class AuthRepository {
   }) async {
     final response = await client.post<Map<String, dynamic>>(
       ApiEndpoints.login,
-      data: {
-        'email': email.trim().toLowerCase(),
-        'password': password,
-      },
+      data: {'email': email.trim().toLowerCase(), 'password': password},
     );
 
     final data = response.data;
@@ -52,6 +46,7 @@ class AuthRepository {
     required String password,
     required String fullName,
     String? phone,
+    String? gender,
   }) async {
     final response = await client.post<Map<String, dynamic>>(
       ApiEndpoints.register,
@@ -60,6 +55,7 @@ class AuthRepository {
         'password': password,
         'fullName': fullName.trim(),
         if (phone != null && phone.isNotEmpty) 'phone': phone.trim(),
+        if (gender != null && gender.isNotEmpty) 'gender': gender,
       },
     );
 
@@ -97,9 +93,45 @@ class AuthRepository {
   }) async {
     await client.post(
       ApiEndpoints.confirmEmailVerification,
+      data: {'email': email.trim().toLowerCase(), 'otp': otp.trim()},
+    );
+  }
+
+  Future<void> requestPasswordReset(String email) async {
+    await client.post(
+      ApiEndpoints.forgotPassword,
+      data: {'email': email.trim().toLowerCase()},
+    );
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    await client.post(
+      ApiEndpoints.resetPassword,
       data: {
         'email': email.trim().toLowerCase(),
-        'otp': otp.trim(),
+        'otp': otp,
+        'newPassword': newPassword,
+        'confirmPassword': confirmPassword,
+      },
+    );
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    await client.post(
+      ApiEndpoints.changePassword,
+      data: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+        'confirmPassword': confirmPassword,
       },
     );
   }
@@ -108,7 +140,9 @@ class AuthRepository {
     final token = await storage.getAccessToken();
     if (token == null || token.isEmpty) return null;
 
-    final response = await client.get<Map<String, dynamic>>(ApiEndpoints.userMe);
+    final response = await client.get<Map<String, dynamic>>(
+      ApiEndpoints.userMe,
+    );
     if (response.data != null) {
       final user = UserModel.fromJson(response.data!);
       await storage.saveUser(user.toJson());

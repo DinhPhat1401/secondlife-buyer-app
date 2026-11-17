@@ -51,16 +51,10 @@ class AuthNotifier extends Notifier<AuthState> {
           errorMessage: null,
         );
       } else {
-        state = state.copyWith(
-          status: AuthStatus.unauthenticated,
-          user: null,
-        );
+        state = state.copyWith(status: AuthStatus.unauthenticated, user: null);
       }
     } catch (_) {
-      state = state.copyWith(
-        status: AuthStatus.unauthenticated,
-        user: null,
-      );
+      state = state.copyWith(status: AuthStatus.unauthenticated, user: null);
     }
   }
 
@@ -88,6 +82,7 @@ class AuthNotifier extends Notifier<AuthState> {
     required String password,
     required String fullName,
     String? phone,
+    String? gender,
   }) async {
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
     try {
@@ -96,6 +91,7 @@ class AuthNotifier extends Notifier<AuthState> {
         password: password,
         fullName: fullName,
         phone: phone,
+        gender: gender,
       );
       state = state.copyWith(
         status: AuthStatus.authenticated,
@@ -114,6 +110,36 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> sendEmailOtp(String email) async {
     await _repository.sendEmailVerification(email);
+  }
+
+  Future<void> requestPasswordReset(String email) async {
+    await _repository.requestPasswordReset(email);
+  }
+
+  Future<void> resetPassword({
+    required String email,
+    required String otp,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    await _repository.resetPassword(
+      email: email,
+      otp: otp,
+      newPassword: newPassword,
+      confirmPassword: confirmPassword,
+    );
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    await _repository.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+      confirmPassword: confirmPassword,
+    );
   }
 
   Future<bool> verifyEmailOtp(String email, String otp) async {
@@ -140,4 +166,6 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 }
 
-final authNotifierProvider = NotifierProvider<AuthNotifier, AuthState>(AuthNotifier.new);
+final authNotifierProvider = NotifierProvider<AuthNotifier, AuthState>(
+  AuthNotifier.new,
+);

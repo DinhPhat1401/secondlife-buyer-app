@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/responsive/responsive.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/address_formatter.dart';
 import '../../../catalog/presentation/catalog_providers.dart';
@@ -37,403 +38,517 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       backgroundColor: const Color(0xFFF9F7F5),
       body: SafeArea(
-        child: RefreshIndicator(
-          color: AppColors.primary,
-          onRefresh: () async {
-            ref.invalidate(marketplacePostsProvider);
-          },
-          child: CustomScrollView(
-            slivers: [
-              // Top Header with branding, location, search and noti
-              SliverToBoxAdapter(
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Image.asset(
-                              'assets/images/logo.png',
-                              height: 38,
-                              width: 38,
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, _, _) => Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: const Text(
-                                  'SecondLife',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                    letterSpacing: 0.5,
+        child: ResponsiveContent(
+          maxWidth: 1440,
+          mobilePadding: 0,
+          widePadding: 0,
+          child: RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () async {
+              ref.invalidate(marketplacePostsProvider);
+            },
+            child: CustomScrollView(
+              slivers: [
+                // Top Header with branding, location, search and noti
+                SliverToBoxAdapter(
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(
+                        bottom: BorderSide(color: Color(0xFFEEEEEE)),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.asset(
+                                'assets/images/logo.png',
+                                height: 38,
+                                width: 38,
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, _, _) => Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Text(
+                                    'SecondLife',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 16,
+                                      letterSpacing: 0.5,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_outlined,
+                                    size: 16,
+                                    color: AppColors.primary,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Expanded(
+                                    child: Text(
+                                      'Giao đến: ${AddressFormatter.formatProvinceOnly(deliveryAddress.address)}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey.shade700,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(
+                                Icons.chat_bubble_outline_rounded,
+                                size: 23,
+                              ),
+                              tooltip: 'Tin nhắn',
+                              onPressed: () => context.push('/chats'),
+                            ),
+                            Stack(
+                              children: [
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.notifications_none_rounded,
+                                    size: 26,
+                                  ),
+                                  onPressed: () =>
+                                      context.push('/notifications'),
+                                ),
+                                if (unreadCount > 0)
+                                  Positioned(
+                                    right: 8,
+                                    top: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.red,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Text(
+                                        unreadCount > 9 ? '9+' : '$unreadCount',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        // Search bar
+                        GestureDetector(
+                          onTap: () => context.push('/search'),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF3F3F5),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
                             child: Row(
                               children: [
-                                const Icon(Icons.location_on_outlined, size: 16, color: AppColors.primary),
-                                const SizedBox(width: 4),
-                                Expanded(
-                                  child: Text(
-                                    'Giao đến: ${AddressFormatter.formatProvinceOnly(deliveryAddress.address)}',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey.shade700,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                Icon(
+                                  Icons.search_rounded,
+                                  color: Colors.grey.shade600,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  'Tìm tủ lạnh, máy giặt, nồi cơm điện...',
+                                  style: TextStyle(
+                                    color: Colors.grey.shade500,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Container(
+                                  padding: const EdgeInsets.all(4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary.withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Icon(
+                                    Icons.tune_rounded,
+                                    color: AppColors.primary,
+                                    size: 18,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          IconButton(
-                            icon: const Icon(Icons.chat_bubble_outline_rounded, size: 23),
-                            tooltip: 'Tin nhắn',
-                            onPressed: () => context.push('/chats'),
-                          ),
-                          Stack(
-                            children: [
-                              IconButton(
-                                icon: const Icon(Icons.notifications_none_rounded, size: 26),
-                                onPressed: () => context.push('/notifications'),
-                              ),
-                              if (unreadCount > 0)
-                                Positioned(
-                                  right: 8,
-                                  top: 8,
-                                  child: Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: const BoxDecoration(
-                                      color: Colors.red,
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: Text(
-                                      unreadCount > 9 ? '9+' : '$unreadCount',
-                                      style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                ),
-                            ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Banner Hero Carousel
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFFC34C36), Color(0xFFE06D53)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.primary.withOpacity(0.25),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 12),
-                      // Search bar
-                      GestureDetector(
-                        onTap: () => context.push('/search'),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF3F3F5),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: Colors.grey.shade300),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(Icons.search_rounded, color: Colors.grey.shade600, size: 22),
-                              const SizedBox(width: 10),
-                              Text(
-                                'Tìm tủ lạnh, máy giặt, nồi cơm điện...',
-                                style: TextStyle(color: Colors.grey.shade500, fontSize: 14),
-                              ),
-                              const Spacer(),
-                              Container(
-                                padding: const EdgeInsets.all(4),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withOpacity(0.12),
-                                  borderRadius: BorderRadius.circular(6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.25),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.verified_user_outlined,
+                                        size: 12,
+                                        color: Colors.white,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'ĐÃ KIỂM ĐỊNH KỸ THUẬT',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                child: const Icon(Icons.tune_rounded, color: AppColors.primary, size: 18),
-                              ),
-                            ],
+                                const SizedBox(height: 8),
+                                const Text(
+                                  'Mua Đồ Gia Dụng Cũ\nYên Tâm Như Mới',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Bảo vệ thanh toán Escrow 48h. Hoàn tiền nếu sản phẩm sai mô tả.',
+                                  style: TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 12),
+                          Container(
+                            width: 80,
+                            height: 80,
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.15),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.verified_user_rounded,
+                              color: Colors.white,
+                              size: 48,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
                 ),
-              ),
 
-              // Banner Hero Carousel
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFC34C36), Color(0xFFE06D53)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppColors.primary.withOpacity(0.25),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
+                // Category Horizontal List
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 16),
+                        child: Text(
+                          'Danh Mục Đồ Gia Dụng',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E293B),
+                          ),
                         ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.25),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: const Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(Icons.verified_user_outlined, size: 12, color: Colors.white),
-                                    SizedBox(width: 4),
-                                    Text(
-                                      'ĐÃ KIỂM ĐỊNH KỸ THUẬT',
-                                      style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 10),
+                      categoriesAsync.when(
+                        data: (cats) {
+                          return SizedBox(
+                            height: 42,
+                            child: ListView.builder(
+                              scrollDirection: Axis.horizontal,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              itemCount: cats.length + 1,
+                              itemBuilder: (context, index) {
+                                if (index == 0) {
+                                  final isSelected = _selectedCategory == null;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: FilterChip(
+                                      label: const Text('Tất cả'),
+                                      selected: isSelected,
+                                      selectedColor: AppColors.primary,
+                                      labelStyle: TextStyle(
+                                        color: isSelected
+                                            ? Colors.white
+                                            : Colors.black87,
+                                        fontWeight: isSelected
+                                            ? FontWeight.bold
+                                            : FontWeight.normal,
+                                        fontSize: 12,
+                                      ),
+                                      backgroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(20),
+                                        side: BorderSide(
+                                          color: isSelected
+                                              ? AppColors.primary
+                                              : Colors.grey.shade300,
+                                        ),
+                                      ),
+                                      onSelected: (_) {
+                                        setState(
+                                          () => _selectedCategory = null,
+                                        );
+                                        ref
+                                            .read(
+                                              marketplaceFilterProvider
+                                                  .notifier,
+                                            )
+                                            .updateFilter(
+                                              (s) =>
+                                                  s.copyWith(categoryId: null),
+                                            );
+                                      },
                                     ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'Mua Đồ Gia Dụng Cũ\nYên Tâm Như Mới',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  height: 1.25,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              const Text(
-                                'Bảo vệ thanh toán Escrow 48h. Hoàn tiền nếu sản phẩm sai mô tả.',
-                                style: TextStyle(color: Colors.white70, fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Container(
-                          width: 80,
-                          height: 80,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.verified_user_rounded, color: Colors.white, size: 48),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              // Category Horizontal List
-              SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(
-                        'Danh Mục Đồ Gia Dụng',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    categoriesAsync.when(
-                      data: (cats) {
-                        return SizedBox(
-                          height: 42,
-                          child: ListView.builder(
-                            scrollDirection: Axis.horizontal,
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            itemCount: cats.length + 1,
-                            itemBuilder: (context, index) {
-                              if (index == 0) {
-                                final isSelected = _selectedCategory == null;
+                                  );
+                                }
+                                final cat = cats[index - 1];
+                                final isSelected = _selectedCategory == cat.id;
                                 return Padding(
                                   padding: const EdgeInsets.only(right: 8),
                                   child: FilterChip(
-                                    label: const Text('Tất cả'),
+                                    label: Text(cat.name),
                                     selected: isSelected,
                                     selectedColor: AppColors.primary,
                                     labelStyle: TextStyle(
-                                      color: isSelected ? Colors.white : Colors.black87,
-                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                      color: isSelected
+                                          ? Colors.white
+                                          : Colors.black87,
+                                      fontWeight: isSelected
+                                          ? FontWeight.bold
+                                          : FontWeight.normal,
                                       fontSize: 12,
                                     ),
                                     backgroundColor: Colors.white,
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(20),
                                       side: BorderSide(
-                                        color: isSelected ? AppColors.primary : Colors.grey.shade300,
+                                        color: isSelected
+                                            ? AppColors.primary
+                                            : Colors.grey.shade300,
                                       ),
                                     ),
                                     onSelected: (_) {
-                                      setState(() => _selectedCategory = null);
-                                      ref.read(marketplaceFilterProvider.notifier).updateFilter(
-                                            (s) => s.copyWith(categoryId: null),
+                                      setState(
+                                        () => _selectedCategory = cat.id,
+                                      );
+                                      ref
+                                          .read(
+                                            marketplaceFilterProvider.notifier,
+                                          )
+                                          .updateFilter(
+                                            (s) =>
+                                                s.copyWith(categoryId: cat.id),
                                           );
                                     },
                                   ),
                                 );
-                              }
-                              final cat = cats[index - 1];
-                              final isSelected = _selectedCategory == cat.id;
-                              return Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: FilterChip(
-                                  label: Text(cat.name),
-                                  selected: isSelected,
-                                  selectedColor: AppColors.primary,
-                                  labelStyle: TextStyle(
-                                    color: isSelected ? Colors.white : Colors.black87,
-                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                    fontSize: 12,
-                                  ),
-                                  backgroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(20),
-                                    side: BorderSide(
-                                      color: isSelected ? AppColors.primary : Colors.grey.shade300,
-                                    ),
-                                  ),
-                                  onSelected: (_) {
-                                    setState(() => _selectedCategory = cat.id);
-                                    ref.read(marketplaceFilterProvider.notifier).updateFilter(
-                                          (s) => s.copyWith(categoryId: cat.id),
-                                        );
-                                  },
-                                ),
-                              );
-                            },
+                              },
+                            ),
+                          );
+                        },
+                        loading: () => const SizedBox(
+                          height: 42,
+                          child: Center(
+                            child: CircularProgressIndicator(strokeWidth: 2),
                           ),
-                        );
-                      },
-                      loading: () => const SizedBox(
-                        height: 42,
-                        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                        ),
+                        error: (_, __) => const SizedBox.shrink(),
                       ),
-                      error: (_, __) => const SizedBox.shrink(),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ),
-              ),
-
-              // Product Feed Header
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Row(
-                    children: [
-                      const Text(
-                        'Sản Phẩm Đang Bán',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
-                      ),
-                      const Spacer(),
-                      Text(
-                        'Lalamove Ship Siêu Tốc',
-                        style: TextStyle(fontSize: 12, color: Colors.orange.shade800, fontWeight: FontWeight.w600),
-                      ),
+                      const SizedBox(height: 16),
                     ],
                   ),
                 ),
-              ),
 
-              // Product Grid
-              postsAsync.when(
-                data: (posts) {
-                  if (posts.isEmpty) {
-                    return SliverToBoxAdapter(
-                      child: Container(
-                        padding: const EdgeInsets.all(40),
-                        child: Column(
-                          children: [
-                            Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey.shade400),
-                            const SizedBox(height: 12),
-                            Text(
-                              'Không tìm thấy sản phẩm trong danh mục này',
-                              style: TextStyle(color: Colors.grey.shade600, fontSize: 14),
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
-
-                  return SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 0.62,
-                      ),
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final product = posts[index];
-                          return _buildProductCard(context, product);
-                        },
-                        childCount: posts.length,
-                      ),
-                    ),
-                  );
-                },
-                loading: () => const SliverFillRemaining(
-                  child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-                ),
-                error: (e, _) => SliverFillRemaining(
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                // Product Feed Header
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Row(
                       children: [
-                        Text('Lỗi kết nối: $e'),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: () => ref.invalidate(marketplacePostsProvider),
-                          child: const Text('Thử lại'),
+                        const Text(
+                          'Sản Phẩm Đang Bán',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF1E293B),
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          'Lalamove Ship Siêu Tốc',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.orange.shade800,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ),
                   ),
                 ),
-              ),
 
-              const SliverToBoxAdapter(child: SizedBox(height: 40)),
-            ],
+                // Product Grid
+                postsAsync.when(
+                  data: (posts) {
+                    if (posts.isEmpty) {
+                      return SliverToBoxAdapter(
+                        child: Container(
+                          padding: const EdgeInsets.all(40),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.inventory_2_outlined,
+                                size: 64,
+                                color: Colors.grey.shade400,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Không tìm thấy sản phẩm trong danh mục này',
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 14,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
+                    return SliverPadding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: ResponsiveSpacing.of(context).page,
+                      ),
+                      sliver: ResponsiveSliverGrid(
+                        minTileWidth: 160,
+                        maxColumns: 6,
+                        mainAxisSpacing: 12,
+                        crossAxisSpacing: 12,
+                        childAspectRatio: 0.62,
+                        itemCount: posts.length,
+                        itemBuilder: (context, index) {
+                          final product = posts[index];
+                          return _buildProductCard(context, product);
+                        },
+                      ),
+                    );
+                  },
+                  loading: () => const SliverFillRemaining(
+                    child: Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  error: (e, _) => SliverFillRemaining(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Lỗi kết nối: $e'),
+                          const SizedBox(height: 12),
+                          ElevatedButton(
+                            onPressed: () =>
+                                ref.invalidate(marketplacePostsProvider),
+                            child: const Text('Thử lại'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SliverToBoxAdapter(child: SizedBox(height: 40)),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildProductCard(BuildContext context, MarketplaceProductModel product) {
+  Widget _buildProductCard(
+    BuildContext context,
+    MarketplaceProductModel product,
+  ) {
     return GestureDetector(
       onTap: () => context.push('/products/${product.id}'),
       child: Container(
@@ -460,15 +575,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ? CachedNetworkImage(
                       imageUrl: product.primaryImage,
                       fit: BoxFit.cover,
-                      placeholder: (_, __) => Container(color: Colors.grey.shade200),
+                      placeholder: (_, __) =>
+                          Container(color: Colors.grey.shade200),
                       errorWidget: (_, __, ___) => Container(
                         color: Colors.grey.shade200,
-                        child: const Icon(Icons.broken_image_outlined, color: Colors.grey),
+                        child: const Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.grey,
+                        ),
                       ),
                     )
                   : Container(
                       color: Colors.grey.shade200,
-                      child: const Icon(Icons.inventory_2_outlined, color: Colors.grey),
+                      child: const Icon(
+                        Icons.inventory_2_outlined,
+                        color: Colors.grey,
+                      ),
                     ),
             ),
 
@@ -501,12 +623,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 12, color: Colors.grey),
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 12,
+                        color: Colors.grey,
+                      ),
                       const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          AddressFormatter.formatProvinceOnly(product.sellerAddress),
-                          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                          AddressFormatter.formatProvinceOnly(
+                            product.sellerAddress,
+                          ),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/presentation/auth_providers.dart';
+import '../../../auth/presentation/change_password_dialog.dart';
 import '../../../shipments/data/shipment_repository.dart';
 import '../../../shipments/presentation/widgets/tamper_seal_lookup_sheet.dart';
 import '../../../wallet/presentation/wallet_providers.dart';
@@ -25,7 +26,11 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
     final user = authState.user;
     final walletState = ref.watch(sellerWalletNotifierProvider);
     final wallet = walletState.wallet;
-    final currencyFormatter = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
+    final currencyFormatter = NumberFormat.currency(
+      locale: 'vi_VN',
+      symbol: '₫',
+      decimalDigits: 0,
+    );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9F7F5),
@@ -52,7 +57,11 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                   CircleAvatar(
                     radius: 30,
                     backgroundColor: AppColors.primary.withOpacity(0.12),
-                    child: const Icon(Icons.person, color: AppColors.primary, size: 36),
+                    child: const Icon(
+                      Icons.person,
+                      color: AppColors.primary,
+                      size: 36,
+                    ),
                   ),
                   const SizedBox(width: 14),
                   Expanded(
@@ -62,24 +71,39 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                         Text(
                           user?.fullName.isNotEmpty == true
                               ? user!.fullName
-                              : (user?.email.isNotEmpty == true ? user!.email : 'Chưa cập nhật tên'),
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                              : (user?.email.isNotEmpty == true
+                                    ? user!.email
+                                    : 'Chưa cập nhật tên'),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         const SizedBox(height: 3),
                         Text(
                           user?.email ?? '',
-                          style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey.shade600,
+                          ),
                         ),
                         const SizedBox(height: 4),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.blue.shade50,
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             'Tài khoản Thành Viên',
-                            style: TextStyle(fontSize: 10, color: Colors.blue.shade800, fontWeight: FontWeight.w600),
+                            style: TextStyle(
+                              fontSize: 10,
+                              color: Colors.blue.shade800,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -120,13 +144,16 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                       ),
                       IconButton(
                         icon: Icon(
-                          _hideBalance ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                          _hideBalance
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
                           color: Colors.white70,
                           size: 20,
                         ),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
-                        onPressed: () => setState(() => _hideBalance = !_hideBalance),
+                        onPressed: () =>
+                            setState(() => _hideBalance = !_hideBalance),
                       ),
                     ],
                   ),
@@ -134,7 +161,9 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                   Text(
                     _hideBalance
                         ? '****** ₫'
-                        : (wallet != null ? currencyFormatter.format(wallet.balance) : '0 ₫'),
+                        : (wallet != null
+                              ? currencyFormatter.format(wallet.balance)
+                              : '0 ₫'),
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 24,
@@ -152,7 +181,9 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.primary,
                             foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
                             padding: const EdgeInsets.symmetric(vertical: 10),
                           ),
                           onPressed: () => showVietQrDepositSheet(context, ref),
@@ -163,8 +194,13 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                         style: OutlinedButton.styleFrom(
                           side: const BorderSide(color: Colors.white60),
                           foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 10,
+                            horizontal: 14,
+                          ),
                         ),
                         onPressed: () => context.push('/wallet'),
                         child: const Text('Lịch sử'),
@@ -186,72 +222,106 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                   border: Border.all(color: const Color(0xFFEEEEEE)),
                 ),
                 child: Column(
-                children: [
-                  _buildMenuItem(
-                    icon: Icons.chat_bubble_outline_rounded,
-                    title: 'Tin nhắn thương lượng',
-                    subtitle: 'Trò chuyện và trả giá với người bán',
-                    onTap: () => context.push('/chats'),
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  _buildMenuItem(
-                    icon: Icons.handshake_outlined,
-                    title: 'Lịch sử trả giá',
-                    subtitle: 'Quản lý các đề xuất thương lượng giá',
-                    onTap: () => context.push('/negotiations'),
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  _buildMenuItem(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'Đơn mua của tôi',
-                    subtitle: 'Theo dõi tiến trình & bưu tá Lalamove',
-                    onTap: () => context.go('/orders'),
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  _buildMenuItem(
-                    icon: Icons.qr_code_scanner_rounded,
-                    title: 'Tra cứu tem niêm phong KTV',
-                    subtitle: 'Xác minh độ nguyên vẹn máy kiểm định',
-                    onTap: () {
-                      showModalBottomSheet(
-                        context: context,
-                        isScrollControlled: true,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-                        ),
-                        builder: (_) => TamperSealLookupSheet(
-                          repository: ref.read(shipmentRepositoryProvider),
-                        ),
-                      );
-                    },
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  _buildMenuItem(
-                    icon: Icons.storefront_outlined,
-                    title: 'Mở gian hàng Người Bán',
-                    subtitle: 'Bắt đầu bán đồ gia dụng thanh lý trên SecondLife',
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Vui lòng mở ứng dụng SecondLife Seller để vận hành shop!')),
-                      );
-                    },
-                  ),
-                  const Divider(height: 1, indent: 56),
-                  _buildMenuItem(
-                    icon: Icons.logout_rounded,
-                    title: 'Đăng xuất',
-                    titleColor: Colors.red,
-                    showArrow: false,
-                    onTap: () async {
-                      await ref.read(authNotifierProvider.notifier).logout();
-                      if (context.mounted) {
-                        context.go('/login');
-                      }
-                    },
-                  ),
-                ],
+                  children: [
+                    _buildMenuItem(
+                      icon: Icons.chat_bubble_outline_rounded,
+                      title: 'Tin nhắn thương lượng',
+                      subtitle: 'Trò chuyện và trả giá với người bán',
+                      onTap: () => context.push('/chats'),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.handshake_outlined,
+                      title: 'Lịch sử trả giá',
+                      subtitle: 'Quản lý các đề xuất thương lượng giá',
+                      onTap: () => context.push('/negotiations'),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'Đơn mua của tôi',
+                      subtitle: 'Theo dõi tiến trình & bưu tá Lalamove',
+                      onTap: () => context.go('/orders'),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.gavel_outlined,
+                      title: 'Khiếu nại của tôi',
+                      subtitle: 'Theo dõi báo cáo đơn hàng và bài đăng',
+                      onTap: () => context.push('/disputes'),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.lock_outline_rounded,
+                      title: 'Đổi mật khẩu',
+                      subtitle: 'Cập nhật mật khẩu tài khoản SecondLife',
+                      onTap: () async {
+                        final changed = await showDialog<bool>(
+                          context: context,
+                          builder: (_) => const ChangePasswordDialog(),
+                        );
+                        if (context.mounted && changed == true) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Đổi mật khẩu thành công.'),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.qr_code_scanner_rounded,
+                      title: 'Tra cứu tem niêm phong KTV',
+                      subtitle: 'Xác minh độ nguyên vẹn máy kiểm định',
+                      onTap: () {
+                        showModalBottomSheet(
+                          context: context,
+                          isScrollControlled: true,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.vertical(
+                              top: Radius.circular(20),
+                            ),
+                          ),
+                          builder: (_) => TamperSealLookupSheet(
+                            repository: ref.read(shipmentRepositoryProvider),
+                          ),
+                        );
+                      },
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.storefront_outlined,
+                      title: 'Mở gian hàng Người Bán',
+                      subtitle:
+                          'Bắt đầu bán đồ gia dụng thanh lý trên SecondLife',
+                      onTap: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Vui lòng mở ứng dụng SecondLife Seller để vận hành shop!',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.logout_rounded,
+                      title: 'Đăng xuất',
+                      titleColor: Colors.red,
+                      showArrow: false,
+                      onTap: () async {
+                        await ref.read(authNotifierProvider.notifier).logout();
+                        if (context.mounted) {
+                          context.go('/login');
+                        }
+                      },
+                    ),
+                  ],
+                ),
               ),
-            ),),
+            ),
             const SizedBox(height: 30),
           ],
         ),
@@ -285,10 +355,17 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
         ),
       ),
       subtitle: subtitle != null
-          ? Text(subtitle, style: TextStyle(fontSize: 12, color: Colors.grey.shade600))
+          ? Text(
+              subtitle,
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+            )
           : null,
       trailing: showArrow
-          ? const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: Colors.grey)
+          ? const Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: 14,
+              color: Colors.grey,
+            )
           : null,
       onTap: onTap,
     );

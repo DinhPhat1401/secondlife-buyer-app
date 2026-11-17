@@ -19,7 +19,12 @@ import '../buyer_order_providers.dart';
 
 class BuyerOrdersScreen extends ConsumerStatefulWidget {
   final int initialTabIndex;
-  const BuyerOrdersScreen({super.key, this.initialTabIndex = 0});
+  final String? initialInspectionId;
+  const BuyerOrdersScreen({
+    super.key,
+    this.initialTabIndex = 0,
+    this.initialInspectionId,
+  });
 
   @override
   ConsumerState<BuyerOrdersScreen> createState() => _BuyerOrdersScreenState();
@@ -501,6 +506,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
     final buyerAddress = ref.read(selectedDeliveryAddressProvider);
     final checkoutRepo = ref.read(checkoutRepositoryProvider);
     bool isLoadingQuote = true;
+    String? quoteError;
     ShippingQuoteModel? finalQuote;
 
     final itemPrice = order.finalItemPrice ?? order.postPrice;
@@ -509,7 +515,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          if (isLoadingQuote) {
+          if (isLoadingQuote && buyerAddress.isValid) {
             checkoutRepo
                 .getShippingQuote(postId: order.postId, address: buyerAddress)
                 .then((q) {
@@ -517,6 +523,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                     setDialogState(() {
                       finalQuote = q;
                       isLoadingQuote = false;
+                      quoteError = null;
                     });
                   }
                 })
@@ -524,14 +531,20 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                   if (ctx.mounted) {
                     setDialogState(() {
                       isLoadingQuote = false;
+                      quoteError = err.toString();
                     });
                   }
                 });
+          } else if (isLoadingQuote && !buyerAddress.isValid) {
+            isLoadingQuote = false;
+            quoteError =
+                'Hãy chọn địa chỉ nhận hàng hợp lệ để lấy báo giá vận chuyển.';
           }
 
-          final shippingFee =
-              finalQuote?.shippingFee ?? order.finalShippingFee ?? 35000.0;
-          final totalPayable = itemPrice + shippingFee;
+          final shippingFee = finalQuote?.shippingFee ?? order.finalShippingFee;
+          final totalPayable = shippingFee == null
+              ? null
+              : itemPrice + shippingFee;
 
           return AlertDialog(
             title: const Row(
@@ -593,7 +606,9 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                                     ),
                                   )
                                 : Text(
-                                    _currencyFormat.format(shippingFee),
+                                    shippingFee == null
+                                        ? 'Chưa có báo giá'
+                                        : _currencyFormat.format(shippingFee),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 13,
@@ -613,7 +628,9 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                               ),
                             ),
                             Text(
-                              _currencyFormat.format(totalPayable),
+                              totalPayable == null
+                                  ? 'Chưa có báo giá'
+                                  : _currencyFormat.format(totalPayable),
                               style: const TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
@@ -625,6 +642,39 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                       ],
                     ),
                   ),
+                  if (quoteError != null) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      quoteError!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12),
+                    ),
+                    if (!buyerAddress.isValid)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            context.push(
+                              '/checkout/address',
+                              extra: buyerAddress,
+                            );
+                          },
+                          child: const Text('Chọn địa chỉ giao hàng'),
+                        ),
+                      ),
+                    if (buyerAddress.isValid)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: TextButton(
+                          onPressed: () => setDialogState(() {
+                            finalQuote = null;
+                            quoteError = null;
+                            isLoadingQuote = true;
+                          }),
+                          child: const Text('Thử lại báo giá'),
+                        ),
+                      ),
+                  ],
                   if (order.isAtCenter &&
                       order.returnShippingReserveFee > 0) ...[
                     const SizedBox(height: 10),
@@ -680,31 +730,36 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
                 ),
-                onPressed: () async {
-                  Navigator.pop(ctx);
-                  final requestId = const Uuid().v4();
-                  final ok = await ref
-                      .read(inspectionSubmissionNotifierProvider.notifier)
-                      .confirmFinalPurchase(
-                        order.id,
-                        requestId: requestId,
-                        shippingQuoteId: finalQuote?.quoteId,
-                        deliveryAddress: buyerAddress,
-                      );
+                onPressed:
+                    isLoadingQuote ||
+                        finalQuote == null ||
+                        !buyerAddress.isValid
+                    ? null
+                    : () async {
+                        Navigator.pop(ctx);
+                        final requestId = const Uuid().v4();
+                        final ok = await ref
+                            .read(inspectionSubmissionNotifierProvider.notifier)
+                            .confirmFinalPurchase(
+                              order.id,
+                              requestId: requestId,
+                              shippingQuoteId: finalQuote!.quoteId,
+                              deliveryAddress: buyerAddress,
+                            );
 
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          ok
-                              ? 'Thanh toán tiền hàng thành công! Đơn hàng đang được chuẩn bị giao tới bạn.'
-                              : 'Lỗi thanh toán. Vui lòng kiểm tra lại số dư ví hoặc thử lại!',
-                        ),
-                        backgroundColor: ok ? Colors.green : Colors.red,
-                      ),
-                    );
-                  }
-                },
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                ok
+                                    ? 'Thanh toán tiền hàng thành công! Đơn hàng đang được chuẩn bị giao tới bạn.'
+                                    : 'Lỗi thanh toán. Vui lòng kiểm tra lại số dư ví hoặc thử lại!',
+                              ),
+                              backgroundColor: ok ? Colors.green : Colors.red,
+                            ),
+                          );
+                        }
+                      },
                 child: const Text('Thanh Toán Ngay'),
               ),
             ],
@@ -1316,12 +1371,43 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
             );
           }
 
+          final ordered = [...orders];
+          final targetId = widget.initialInspectionId;
+          if (targetId != null) {
+            ordered.sort((a, b) {
+              if (a.id == targetId) return -1;
+              if (b.id == targetId) return 1;
+              return 0;
+            });
+          }
           return ListView.separated(
             padding: const EdgeInsets.all(16),
-            itemCount: orders.length,
+            itemCount:
+                ordered.length +
+                (targetId != null &&
+                        !orders.any((order) => order.id == targetId)
+                    ? 1
+                    : 0),
             separatorBuilder: (_, _) => const SizedBox(height: 12),
             itemBuilder: (context, index) {
-              final order = orders[index];
+              if (targetId != null &&
+                  !orders.any((order) => order.id == targetId) &&
+                  index == 0) {
+                return const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(14),
+                    child: Text(
+                      'Không tìm thấy đơn kiểm định này trong danh sách tài khoản.',
+                    ),
+                  ),
+                );
+              }
+              final orderIndex =
+                  targetId != null &&
+                      !orders.any((order) => order.id == targetId)
+                  ? index - 1
+                  : index;
+              final order = ordered[orderIndex];
               return _buildInspectionOrderCard(context, order);
             },
           );
@@ -1518,8 +1604,10 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
           const Divider(height: 16),
 
           // Actions
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               if (order.hasInspection &&
                   order.tamperSealId != null &&
@@ -1633,6 +1721,16 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                   ),
                 ),
               ],
+              if (order.status != OrderStatus.pending)
+                TextButton.icon(
+                  onPressed: () =>
+                      context.push('/disputes?orderId=${order.id}'),
+                  icon: const Icon(Icons.gavel_outlined, size: 16),
+                  label: const Text(
+                    'Khiếu nại',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
             ],
           ),
         ],

@@ -5,6 +5,7 @@ import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/auth/presentation/login_screen.dart';
 import '../../features/auth/presentation/register_screen.dart';
 import '../../features/auth/presentation/verify_email_screen.dart';
+import '../../features/auth/presentation/password_recovery_screen.dart';
 import '../../features/splash/presentation/splash_screen.dart';
 import '../../features/checkout/presentation/screens/checkout_screen.dart';
 import '../../features/checkout/presentation/screens/order_bank_transfer_screen.dart';
@@ -20,6 +21,7 @@ import '../../features/chat/presentation/screens/chat_inbox_screen.dart';
 import '../../features/chat/presentation/screens/chat_conversation_screen.dart';
 import '../../features/chat/presentation/screens/chat_post_resolver_screen.dart';
 import '../../features/negotiations/presentation/screens/buyer_negotiations_screen.dart';
+import '../../features/reports/presentation/buyer_disputes_screen.dart';
 
 class RouterNotifier extends ChangeNotifier {
   final Ref _ref;
@@ -38,7 +40,8 @@ class RouterNotifier extends ChangeNotifier {
     final isLoggingIn =
         state.matchedLocation == '/login' ||
         state.matchedLocation == '/register' ||
-        state.matchedLocation == '/verify-email';
+        state.matchedLocation == '/verify-email' ||
+        state.matchedLocation == '/forgot-password';
 
     // Public marketplace browsing is permitted
     final isPublicRoute =
@@ -86,6 +89,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           return VerifyEmailScreen(email: email);
         },
       ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const PasswordRecoveryScreen(),
+      ),
+      GoRoute(
+        path: '/disputes',
+        builder: (context, state) => BuyerDisputesScreen(
+          initialOrderId: state.uri.queryParameters['orderId'],
+          initialPostId: state.uri.queryParameters['postId'],
+        ),
+      ),
 
       // Main Navigation Tabs
       GoRoute(
@@ -108,6 +122,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/inspection-orders',
         builder: (context, state) =>
             const BuyerMainScreen(initialIndex: 2, initialOrderTab: 1),
+      ),
+      GoRoute(
+        path: '/buyer/inspections/:inspectionId/decision',
+        builder: (context, state) => BuyerMainScreen(
+          initialIndex: 2,
+          initialOrderTab: 1,
+          initialInspectionId: state.pathParameters['inspectionId'],
+        ),
       ),
       GoRoute(
         path: '/profile',

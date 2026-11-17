@@ -8,7 +8,6 @@ import '../../../../core/utils/address_formatter.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
 import '../../domain/marketplace_models.dart';
 import '../marketplace_providers.dart';
-import '../widgets/report_listing_dialog.dart';
 
 class ProductDetailScreen extends ConsumerStatefulWidget {
   final String postId;
@@ -16,7 +15,8 @@ class ProductDetailScreen extends ConsumerStatefulWidget {
   const ProductDetailScreen({super.key, required this.postId});
 
   @override
-  ConsumerState<ProductDetailScreen> createState() => _ProductDetailScreenState();
+  ConsumerState<ProductDetailScreen> createState() =>
+      _ProductDetailScreenState();
 }
 
 class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
@@ -45,13 +45,15 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           IconButton(
             icon: const Icon(Icons.flag_outlined),
             tooltip: 'Báo cáo vi phạm',
-            onPressed: () => showReportListingDialog(context, widget.postId),
+            onPressed: () => context.push('/disputes?postId=${widget.postId}'),
           ),
         ],
       ),
       body: productAsync.when(
         data: (product) => _buildContent(context, product),
-        loading: () => const Center(child: CircularProgressIndicator(color: AppColors.primary)),
+        loading: () => const Center(
+          child: CircularProgressIndicator(color: AppColors.primary),
+        ),
         error: (e, _) => Center(
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -59,7 +61,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               Text('Lỗi tải sản phẩm: $e'),
               const SizedBox(height: 12),
               ElevatedButton(
-                onPressed: () => ref.invalidate(postDetailProvider(widget.postId)),
+                onPressed: () =>
+                    ref.invalidate(postDetailProvider(widget.postId)),
                 child: const Text('Thử lại'),
               ),
             ],
@@ -70,7 +73,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
   }
 
   Widget _buildContent(BuildContext context, MarketplaceProductModel product) {
-    final validImages = product.imageUrls.where((u) => u.trim().isNotEmpty).toList();
+    final validImages = product.imageUrls
+        .where((u) => u.trim().isNotEmpty)
+        .toList();
     if (validImages.isEmpty && product.primaryImage.isNotEmpty) {
       validImages.add(product.primaryImage);
     }
@@ -90,22 +95,32 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       child: validImages.isNotEmpty
                           ? PageView.builder(
                               itemCount: validImages.length,
-                              onPageChanged: (idx) => setState(() => _currentImageIndex = idx),
+                              onPageChanged: (idx) =>
+                                  setState(() => _currentImageIndex = idx),
                               itemBuilder: (context, idx) {
                                 return CachedNetworkImage(
                                   imageUrl: validImages[idx],
                                   fit: BoxFit.cover,
-                                  placeholder: (_, __) => Container(color: Colors.grey.shade200),
+                                  placeholder: (_, __) =>
+                                      Container(color: Colors.grey.shade200),
                                   errorWidget: (_, __, ___) => Container(
                                     color: Colors.grey.shade200,
-                                    child: const Icon(Icons.broken_image, size: 64, color: Colors.grey),
+                                    child: const Icon(
+                                      Icons.broken_image,
+                                      size: 64,
+                                      color: Colors.grey,
+                                    ),
                                   ),
                                 );
                               },
                             )
                           : Container(
                               color: Colors.grey.shade200,
-                              child: const Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey),
+                              child: const Icon(
+                                Icons.inventory_2_outlined,
+                                size: 64,
+                                color: Colors.grey,
+                              ),
                             ),
                     ),
                     if (validImages.length > 1)
@@ -113,14 +128,21 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                         bottom: 12,
                         right: 16,
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.black.withOpacity(0.6),
                             borderRadius: BorderRadius.circular(16),
                           ),
                           child: Text(
                             '${_currentImageIndex + 1}/${validImages.length}',
-                            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -169,7 +191,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.shield_outlined, color: Color(0xFF16A34A), size: 22),
+                            const Icon(
+                              Icons.shield_outlined,
+                              color: Color(0xFF16A34A),
+                              size: 22,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
@@ -185,7 +211,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                   ),
                                   Text(
                                     'Tiền chỉ được giải ngân cho người bán sau khi bạn nhận và kiểm tra máy.',
-                                    style: TextStyle(color: Colors.green.shade700, fontSize: 11),
+                                    style: TextStyle(
+                                      color: Colors.green.shade700,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -205,7 +234,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.verified_user_outlined, color: Color(0xFF0F766E), size: 22),
+                            const Icon(
+                              Icons.verified_user_outlined,
+                              color: Color(0xFF0F766E),
+                              size: 22,
+                            ),
                             const SizedBox(width: 10),
                             Expanded(
                               child: Column(
@@ -223,21 +256,33 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       ),
                                       const SizedBox(width: 6),
                                       Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 1,
+                                        ),
                                         decoration: BoxDecoration(
                                           color: const Color(0xFFFEF3C7),
-                                          borderRadius: BorderRadius.circular(4),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
                                         ),
                                         child: const Text(
                                           'Tại nhà / Hub',
-                                          style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Color(0xFF92400E)),
+                                          style: TextStyle(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF92400E),
+                                          ),
                                         ),
                                       ),
                                     ],
                                   ),
                                   Text(
                                     'KTV kiểm tra bo mạch, quay video test và dán tem niêm phong. Tùy chọn khi bấm Mua Ngay.',
-                                    style: TextStyle(color: Colors.teal.shade800, fontSize: 11),
+                                    style: TextStyle(
+                                      color: Colors.teal.shade800,
+                                      fontSize: 11,
+                                    ),
                                   ),
                                 ],
                               ),
@@ -249,7 +294,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   ),
                 ),
 
-                const Divider(height: 1, thickness: 8, color: Color(0xFFF3F4F6)),
+                const Divider(
+                  height: 1,
+                  thickness: 8,
+                  color: Color(0xFFF3F4F6),
+                ),
 
                 // Seller Card
                 Padding(
@@ -259,7 +308,9 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       CircleAvatar(
                         radius: 24,
                         backgroundColor: AppColors.primary.withOpacity(0.12),
-                        backgroundImage: product.sellerAvatar != null ? NetworkImage(product.sellerAvatar!) : null,
+                        backgroundImage: product.sellerAvatar != null
+                            ? NetworkImage(product.sellerAvatar!)
+                            : null,
                         child: product.sellerAvatar == null
                             ? const Icon(Icons.person, color: AppColors.primary)
                             : null,
@@ -271,16 +322,25 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                           children: [
                             Text(
                               product.sellerName,
-                              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             const SizedBox(height: 4),
                             Row(
                               children: [
-                                const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textSecondary),
+                                const Icon(
+                                  Icons.location_on_outlined,
+                                  size: 14,
+                                  color: AppColors.textSecondary,
+                                ),
                                 const SizedBox(width: 4),
                                 Expanded(
                                   child: Text(
-                                    AddressFormatter.formatProvinceOnly(product.sellerAddress),
+                                    AddressFormatter.formatProvinceOnly(
+                                      product.sellerAddress,
+                                    ),
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Colors.grey.shade600,
@@ -298,20 +358,35 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       OutlinedButton(
                         style: OutlinedButton.styleFrom(
                           side: const BorderSide(color: AppColors.primary),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                         ),
                         onPressed: () {
                           // Navigate to Chat
                           context.push('/chat?postId=${product.id}');
                         },
-                        child: const Text('Chat ngay', style: TextStyle(color: AppColors.primary, fontSize: 12)),
+                        child: const Text(
+                          'Chat ngay',
+                          style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
                     ],
                   ),
                 ),
 
-                const Divider(height: 1, thickness: 8, color: Color(0xFFF3F4F6)),
+                const Divider(
+                  height: 1,
+                  thickness: 8,
+                  color: Color(0xFFF3F4F6),
+                ),
 
                 // Description
                 Padding(
@@ -321,69 +396,84 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     children: [
                       const Text(
                         'Mô Tả Sản Phẩm',
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                       const SizedBox(height: 12),
                       if (product.description.trim().isNotEmpty)
                         MarkdownBody(
                           data: product.description,
                           selectable: true,
-                          styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                            p: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey.shade800,
-                              height: 1.55,
-                            ),
-                            h1: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E293B),
-                              height: 1.4,
-                            ),
-                            h2: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF1E293B),
-                              height: 1.35,
-                            ),
-                            h3: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF1E293B),
-                              height: 1.3,
-                            ),
-                            strong: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF1E293B),
-                            ),
-                            listBullet: TextStyle(
-                              fontSize: 14,
-                              color: Colors.grey.shade800,
-                            ),
-                            code: const TextStyle(
-                              backgroundColor: Color(0xFFF1F5F9),
-                              fontSize: 13,
-                              color: AppColors.primary,
-                              fontFamily: 'monospace',
-                            ),
-                            codeblockDecoration: BoxDecoration(
-                              color: const Color(0xFFF8FAFC),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: const Color(0xFFE2E8F0)),
-                            ),
-                            blockquoteDecoration: BoxDecoration(
-                              color: const Color(0xFFFFF7ED),
-                              borderRadius: BorderRadius.circular(6),
-                              border: const Border(
-                                left: BorderSide(color: AppColors.primary, width: 4),
+                          styleSheet:
+                              MarkdownStyleSheet.fromTheme(
+                                Theme.of(context),
+                              ).copyWith(
+                                p: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey.shade800,
+                                  height: 1.55,
+                                ),
+                                h1: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E293B),
+                                  height: 1.4,
+                                ),
+                                h2: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF1E293B),
+                                  height: 1.35,
+                                ),
+                                h3: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF1E293B),
+                                  height: 1.3,
+                                ),
+                                strong: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF1E293B),
+                                ),
+                                listBullet: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey.shade800,
+                                ),
+                                code: const TextStyle(
+                                  backgroundColor: Color(0xFFF1F5F9),
+                                  fontSize: 13,
+                                  color: AppColors.primary,
+                                  fontFamily: 'monospace',
+                                ),
+                                codeblockDecoration: BoxDecoration(
+                                  color: const Color(0xFFF8FAFC),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                blockquoteDecoration: BoxDecoration(
+                                  color: const Color(0xFFFFF7ED),
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: const Border(
+                                    left: BorderSide(
+                                      color: AppColors.primary,
+                                      width: 4,
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
                         )
                       else
                         Text(
                           'Người bán chưa cung cấp mô tả chi tiết cho sản phẩm này.',
-                          style: TextStyle(fontSize: 14, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Colors.grey.shade600,
+                            fontStyle: FontStyle.italic,
+                          ),
                         ),
                       const SizedBox(height: 24),
                     ],
@@ -415,9 +505,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                 IconButton(
                   style: IconButton.styleFrom(
                     backgroundColor: const Color(0xFFF3F4F6),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, color: AppColors.primary),
+                  icon: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    color: AppColors.primary,
+                  ),
                   onPressed: () {
                     context.push('/chat?postId=${product.id}');
                   },
@@ -430,8 +525,13 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   child: OutlinedButton(
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(color: AppColors.primary, width: 1.5),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      side: const BorderSide(
+                        color: AppColors.primary,
+                        width: 1.5,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: () {
                       showDialog(
@@ -445,7 +545,11 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                     },
                     child: const Text(
                       'Trả Giá',
-                      style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(
+                        color: AppColors.primary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
                   ),
                 ),
@@ -459,14 +563,19 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
                     ),
                     onPressed: () {
                       context.push('/checkout?postId=${product.id}');
                     },
                     child: const Text(
                       'Mua Ngay',
-                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
                     ),
                   ),
                 ),
