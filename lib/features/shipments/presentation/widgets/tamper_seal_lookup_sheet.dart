@@ -39,6 +39,7 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
   late final TextEditingController _controller;
   bool _isLoading = false;
   TamperSealModel? _sealResult;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -57,13 +58,31 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
 
   Future<void> _verify() async {
     if (_controller.text.trim().isEmpty) return;
-    setState(() => _isLoading = true);
-    final result = await widget.repository.verifyTamperSeal(_controller.text.trim());
-    if (mounted) {
-      setState(() {
-        _sealResult = result;
-        _isLoading = false;
-      });
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    try {
+      final result = await widget.repository.verifyTamperSeal(
+        _controller.text.trim(),
+      );
+      if (mounted) {
+        setState(() {
+          _sealResult = result;
+          _isLoading = false;
+          if (result == null) {
+            _errorMessage = 'Không tìm thấy thông tin tem niêm phong này.';
+          }
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _sealResult = null;
+          _isLoading = false;
+          _errorMessage = e.toString();
+        });
+      }
     }
   }
 
@@ -141,6 +160,38 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
               ],
             ),
             const SizedBox(height: 16),
+            if (_errorMessage != null) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.errorLight,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: AppColors.error.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.error_outline,
+                      color: AppColors.error,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        _errorMessage!,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppColors.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             // Result View
             if (_sealResult != null) ...[
               Container(

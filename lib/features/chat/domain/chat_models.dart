@@ -1,12 +1,24 @@
 import 'dart:convert';
 import 'package:intl/intl.dart';
 
+double? _parseChatDouble(dynamic raw) {
+  if (raw is num) return raw.toDouble();
+  if (raw is String) return double.tryParse(raw.trim());
+  return null;
+}
+
+int? _parseChatInt(dynamic raw) {
+  if (raw is num) return raw.toInt();
+  if (raw is String) return int.tryParse(raw.trim());
+  return null;
+}
+
 String? _parseSystemPayloadToPreview(Map parsed) {
   final type = parsed['type']?.toString().toUpperCase();
   final status = parsed['status']?.toString().toUpperCase();
 
   if (type == 'OFFER' || type == 'COUNTER_OFFER') {
-    final price = (parsed['price'] as num?)?.toDouble();
+    final price = _parseChatDouble(parsed['price']);
     final formattedPrice = price != null
         ? NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(price)
         : '';
@@ -15,6 +27,10 @@ String? _parseSystemPayloadToPreview(Map parsed) {
       return formattedPrice.isNotEmpty
           ? 'Đã chấp thuận đề xuất giá: $formattedPrice'
           : 'Đã chấp thuận đề xuất giá';
+    } else if (status == 'COMPLETED') {
+      return formattedPrice.isNotEmpty
+          ? 'Đã hoàn tất mua hàng với giá: $formattedPrice'
+          : 'Đã hoàn tất đơn hàng theo giá thương lượng';
     } else if (status == 'REJECTED') {
       return formattedPrice.isNotEmpty
           ? 'Đã từ chối đề xuất giá: $formattedPrice'
@@ -31,17 +47,21 @@ String? _parseSystemPayloadToPreview(Map parsed) {
   if (type == 'INSPECTION_PROPOSAL') {
     final method = parsed['method']?.toString().toUpperCase();
     final methodLabel = method == 'AT_HOME' ? 'tại nhà' : 'tại Hub';
+    final buyerFeePercent = _parseChatInt(parsed['buyerFeePercent']);
     final feeSplit = (parsed['feeSplit'] ?? parsed['feePayer'])?.toString().toUpperCase();
-    final splitLabel = (feeSplit == 'BUYER_100' || feeSplit == 'BUYER_PAYS')
+    final splitLabel = buyerFeePercent != null
+        ? 'Người mua $buyerFeePercent% / Người bán ${100 - buyerFeePercent}%'
+        : (feeSplit == 'BUYER_100' || feeSplit == 'BUYER_PAYS')
         ? 'Người mua chịu 100%'
         : (feeSplit == 'SELLER_100' || feeSplit == 'SELLER_PAYS')
             ? 'Người bán chịu 100%'
             : 'Chia đôi 50/50';
 
-    final fee = (parsed['estimatedFeeVnd'] ??
-            parsed['totalAtCenterFee'] ??
-            parsed['baseInspectionFee'] as num?)
-        ?.toDouble();
+    final fee = _parseChatDouble(
+      parsed['estimatedFeeVnd'] ??
+          parsed['totalAtCenterFee'] ??
+          parsed['baseInspectionFee'],
+    );
     final formattedFee = fee != null && fee > 0
         ? ' (${NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(fee)})'
         : '';
@@ -143,7 +163,9 @@ class ChatRoomModel {
       postId: json['postId']?.toString() ?? '',
       postTitle: json['postTitle']?.toString() ?? '',
       postImageUrl: json['postImageUrl']?.toString() ?? json['thumbnailUrl']?.toString(),
-      postPrice: (json['postPrice'] ?? json['price'] ?? json['originalPrice'] as num?)?.toDouble(),
+      postPrice: _parseChatDouble(
+        json['postPrice'] ?? json['price'] ?? json['originalPrice'],
+      ),
       buyerId: json['buyerId']?.toString() ?? '',
       buyerName: json['buyerName']?.toString() ?? '',
       buyerAvatar: json['buyerAvatar']?.toString(),

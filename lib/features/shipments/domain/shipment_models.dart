@@ -39,6 +39,8 @@ class ShipmentTrackingModel {
   final double? actualFee;
   final String? deliveredAt;
   final String? lastError;
+  final String? podUrl;
+  final bool canRebook;
   final String? senderName;
   final String? senderPhone;
   final String? senderAddress;
@@ -70,6 +72,8 @@ class ShipmentTrackingModel {
     this.actualFee,
     this.deliveredAt,
     this.lastError,
+    this.podUrl,
+    this.canRebook = false,
     this.senderName,
     this.senderPhone,
     this.senderAddress,
@@ -95,6 +99,8 @@ class ShipmentTrackingModel {
         return 'Chặng 2: Trung tâm Kiểm định → Người mua';
       case 'CENTER_TO_SELLER':
         return 'Chặng hoàn trả: Trung tâm Kiểm định → Người bán';
+      case 'BUYER_TO_SELLER':
+        return 'Chặng hoàn hàng: Người mua → Người bán';
       case 'SELLER_TO_BUYER':
         return 'Giao trực tiếp: Người bán → Người mua';
       default:
@@ -102,7 +108,21 @@ class ShipmentTrackingModel {
     }
   }
 
-  bool get isReturnLeg => leg?.toUpperCase() == 'CENTER_TO_SELLER';
+  bool get isReturnLeg {
+    final normalized = leg?.toUpperCase();
+    return normalized == 'CENTER_TO_SELLER' || normalized == 'BUYER_TO_SELLER';
+  }
+
+  bool get isCancelledOrInterrupted {
+    final s = status.toUpperCase();
+    final ps = (providerStatus ?? '').toUpperCase();
+    return s == 'CANCELLED' ||
+        s == 'CANCELED' ||
+        s == 'FAILED' ||
+        ps == 'CANCELED' ||
+        ps == 'REJECTED' ||
+        ps == 'EXPIRED';
+  }
 
   bool get isDelivered {
     final s = status.toUpperCase();
@@ -114,9 +134,10 @@ class ShipmentTrackingModel {
       if (actualFee != null && reserveFee != null && reserveFee > 0) {
         if (actualFee! < reserveFee) {
           final diff = reserveFee - actualFee!;
-          return 'Cước trả hàng thực tế (${actualFee!.toStringAsFixed(0)}đ) thấp hơn quỹ dự phòng (${reserveFee.toStringAsFixed(0)}đ). Đã hoàn chênh lệch ${diff.toStringAsFixed(0)}đ.';
+          return 'Cước trả hàng thực tế (${actualFee!.toStringAsFixed(0)}đ) thấp hơn quỹ dự phòng (${reserveFee.toStringAsFixed(0)}đ). Phần dư ${diff.toStringAsFixed(0)}đ được hoàn lại theo tỷ lệ chia phí của hai bên.';
         } else if (actualFee! > reserveFee) {
-          return 'Cước trả hàng thực tế (${actualFee!.toStringAsFixed(0)}đ) vượt quỹ dự phòng (${reserveFee.toStringAsFixed(0)}đ). Phần phát sinh được sàn hỗ trợ.';
+          final overage = actualFee! - reserveFee;
+          return 'Cước trả hàng thực tế (${actualFee!.toStringAsFixed(0)}đ) vượt quỹ dự phòng (${reserveFee.toStringAsFixed(0)}đ) ${overage.toStringAsFixed(0)}đ. Phần chênh lệch được đối soát và nộp bổ sung qua ví theo tỷ lệ chia phí.';
         } else {
           return 'Cước trả hàng thực tế khớp với quỹ dự phòng (${reserveFee.toStringAsFixed(0)}đ).';
         }
@@ -167,6 +188,8 @@ class ShipmentTrackingModel {
       actualFee: (json['actualFee'] as num?)?.toDouble(),
       deliveredAt: json['deliveredAt']?.toString(),
       lastError: json['lastError']?.toString(),
+      podUrl: json['podUrl']?.toString(),
+      canRebook: json['canRebook'] == true,
       senderName: json['senderName']?.toString(),
       senderPhone: json['senderPhone']?.toString(),
       senderAddress: senderAddr,

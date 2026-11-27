@@ -70,6 +70,7 @@ class InspectionRepository {
         'buyerAddress': {
           'name': address.name,
           'phone': address.phone,
+          'address': address.address,
           'latitude': address.latitude,
           'longitude': address.longitude,
         },
@@ -293,6 +294,49 @@ class InspectionRepository {
       throw AppException.fromDioError(e);
     } catch (e) {
       throw AppException(message: 'Không thể gửi quyết định từ chối mua: $e');
+    }
+  }
+
+  /// GET /api/v1/inspection/orders/{orderId}/return-fee
+  Future<InspectionReturnFeeModel?> getInspectionReturnFee(
+    String orderId,
+  ) async {
+    try {
+      final response = await _client.get<dynamic>(
+        ApiEndpoints.inspectionReturnFee(orderId),
+      );
+      return InspectionReturnFeeModel.tryFromJson(response.data);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// POST /api/v1/inspection/orders/{orderId}/return-fee/pay
+  Future<InspectionReturnFeeModel> payInspectionReturnFee(
+    String orderId, {
+    required double maxAmount,
+  }) async {
+    try {
+      final response = await _client.post<dynamic>(
+        ApiEndpoints.inspectionPayReturnFee(orderId),
+        data: {'maxAmount': maxAmount},
+      );
+      final parsed = InspectionReturnFeeModel.tryFromJson(response.data);
+      if (parsed == null) {
+        throw AppException(
+          message: 'Dữ liệu đối soát cước hoàn không hợp lệ.',
+        );
+      }
+      return parsed;
+    } on DioException catch (e) {
+      throw AppException.fromDioError(e);
+    } on AppException {
+      rethrow;
+    } catch (e) {
+      throw AppException(
+        message:
+            'Không thể nộp cước hoàn từ ví lúc này. Vui lòng kiểm tra lại số dư ví.',
+      );
     }
   }
 }

@@ -1,22 +1,27 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../../core/responsive/responsive.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../../marketplace/presentation/screens/home_screen.dart';
 import '../../marketplace/presentation/screens/search_filter_screen.dart';
 import '../../orders/presentation/screens/buyer_orders_screen.dart';
+import '../../orders/presentation/buyer_order_providers.dart';
 import '../../profile/presentation/screens/buyer_profile_screen.dart';
 
 class BuyerMainScreen extends ConsumerStatefulWidget {
   final int initialIndex;
   final int initialOrderTab;
   final String? initialInspectionId;
+  final String? initialOrderId;
 
   const BuyerMainScreen({
     super.key,
     this.initialIndex = 0,
     this.initialOrderTab = 0,
     this.initialInspectionId,
+    this.initialOrderId,
   });
 
   @override
@@ -25,27 +30,122 @@ class BuyerMainScreen extends ConsumerStatefulWidget {
 
 class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
   late int _currentIndex;
-  late final List<Widget> _pages;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
-    _pages = [
-      const HomeScreen(),
-      const SearchFilterScreen(),
-      BuyerOrdersScreen(
-        initialTabIndex: widget.initialOrderTab,
-        initialInspectionId: widget.initialInspectionId,
+  }
+
+  Widget _buildGuestTabPrompt({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9F7F5),
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0.5,
       ),
-      const BuyerProfileScreen(),
-    ];
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 42, color: AppColors.primary),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Đăng nhập để xem $title',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                subtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade600,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: 220,
+                height: 46,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  onPressed: () => context.push('/login'),
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: const Text(
+                    'Đăng nhập ngay',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final isAuthenticated = ref.watch(
+      authNotifierProvider.select((s) => s.isAuthenticated),
+    );
+
+    final pages = <Widget>[
+      const HomeScreen(),
+      const SearchFilterScreen(),
+      if (isAuthenticated)
+        BuyerOrdersScreen(
+          initialTabIndex: widget.initialOrderTab,
+          initialInspectionId: widget.initialInspectionId,
+          initialOrderId: widget.initialOrderId,
+        )
+      else
+        _buildGuestTabPrompt(
+          icon: Icons.receipt_long_outlined,
+          title: 'Đơn Mua Của Tôi',
+          subtitle:
+              'Theo dõi đơn hàng, tiến trình kiểm định kỹ thuật và vận đơn Lalamove của bạn.',
+        ),
+      if (isAuthenticated)
+        const BuyerProfileScreen()
+      else
+        _buildGuestTabPrompt(
+          icon: Icons.person_outline_rounded,
+          title: 'Tài Khoản & Ví',
+          subtitle:
+              'Quản lý Ví Escrow SecondLife, thương lượng giá, khiếu nại và tài khoản ngân hàng.',
+        ),
+    ];
+
     return ResponsiveNavigationScaffold(
-      body: IndexedStack(index: _currentIndex, children: _pages),
+      body: IndexedStack(index: _currentIndex, children: pages),
       destinations: const [
         NavigationDestination(
           icon: Icon(Icons.storefront_outlined),
@@ -69,7 +169,12 @@ class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
         ),
       ],
       selectedIndex: _currentIndex,
-      onDestinationSelected: (index) => setState(() => _currentIndex = index),
+      onDestinationSelected: (index) {
+        if (index == 2 && isAuthenticated) {
+          ref.read(buyerOrdersNotifierProvider.notifier).fetchOrders();
+        }
+        setState(() => _currentIndex = index);
+      },
       backgroundColor: Colors.white,
       indicatorColor: AppColors.primary.withValues(alpha: 0.12),
       mobileNavigationBar: (context, selected, onSelected) =>

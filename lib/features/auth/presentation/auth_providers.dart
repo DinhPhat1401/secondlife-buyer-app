@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/storage/secure_storage_service.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_state.dart';
+import '../domain/user_model.dart';
 
 export '../domain/auth_state.dart';
 
@@ -41,9 +42,11 @@ class AuthNotifier extends Notifier<AuthState> {
   AuthRepository get _repository => ref.read(authRepositoryProvider);
 
   Future<void> checkAuth() async {
+    if (!ref.mounted) return;
     state = state.copyWith(status: AuthStatus.loading);
     try {
       final user = await _repository.getCurrentUser();
+      if (!ref.mounted) return;
       if (user != null) {
         state = state.copyWith(
           status: AuthStatus.authenticated,
@@ -54,6 +57,7 @@ class AuthNotifier extends Notifier<AuthState> {
         state = state.copyWith(status: AuthStatus.unauthenticated, user: null);
       }
     } catch (_) {
+      if (!ref.mounted) return;
       state = state.copyWith(status: AuthStatus.unauthenticated, user: null);
     }
   }
@@ -140,6 +144,29 @@ class AuthNotifier extends Notifier<AuthState> {
       newPassword: newPassword,
       confirmPassword: confirmPassword,
     );
+  }
+
+  Future<String> uploadAvatar(String filePath) =>
+      _repository.uploadAvatar(filePath);
+
+  Future<UserModel> updateProfile({
+    required String fullName,
+    String? phone,
+    String? avatarUrl,
+  }) async {
+    final updated = await _repository.updateProfile(
+      fullName: fullName,
+      phone: phone,
+      avatarUrl: avatarUrl,
+    );
+    if (ref.mounted) {
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        user: updated,
+        errorMessage: null,
+      );
+    }
+    return updated;
   }
 
   Future<bool> verifyEmailOtp(String email, String otp) async {

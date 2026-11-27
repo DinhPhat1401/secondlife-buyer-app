@@ -1,5 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../shipments/data/shipment_repository.dart';
+import '../../shipments/domain/shipment_models.dart';
 import '../data/buyer_order_repository.dart';
 import '../domain/order_models.dart';
 
@@ -43,12 +46,7 @@ class BuyerOrdersState {
   List<BuyerOrderModel> get filteredOrders {
     Iterable<BuyerOrderModel> result = orders;
     if (filterStatus != null) {
-      if (filterStatus == OrderStatus.pending) {
-        result = result.where((o) =>
-            o.status == OrderStatus.pending ||
-            o.status == OrderStatus.confirmed ||
-            o.status == OrderStatus.unknown);
-      } else if (filterStatus == OrderStatus.cancelled) {
+      if (filterStatus == OrderStatus.cancelled) {
         result = result.where((o) =>
             o.status == OrderStatus.cancelled ||
             o.status == OrderStatus.expired);
@@ -73,6 +71,7 @@ final buyerOrdersNotifierProvider =
 class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
   @override
   BuyerOrdersState build() {
+    ref.onDispose(() => _readGeneration++);
     final userId = ref.watch(authNotifierProvider.select((s) => s.user?.id));
     if (userId != null && userId.isNotEmpty) {
       Future.microtask(() => fetchOrders());
@@ -83,7 +82,10 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
 
   BuyerOrderRepository get _repo => ref.read(buyerOrderRepositoryProvider);
 
+  int _readGeneration = 0;
+
   Future<void> fetchOrders({String? query}) async {
+    final generation = ++_readGeneration;
     final activeQuery = query ?? state.searchQuery;
     state = state.copyWith(
       isLoading: true,
@@ -92,8 +94,10 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
     );
     try {
       final list = await _repo.getBuyerOrders(query: activeQuery);
+      if (!ref.mounted || generation != _readGeneration) return;
       state = state.copyWith(isLoading: false, orders: list);
     } catch (e) {
+      if (!ref.mounted || generation != _readGeneration) return;
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
     }
   }
@@ -140,5 +144,27 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
       await fetchOrders();
     }
     return ok;
+  }
+
+  Future<ShipmentTrackingModel?> createReturnShipment(
+    String orderId, {
+    required String reportId,
+  }) async {
+    try {
+      final shipment = await ref
+          .read(shipmentRepositoryProvider)
+          .createOrderShipment(
+            orderId,
+            requestId: const Uuid().v4(),
+            leg: 'BUYER_TO_SELLER',
+            reportId: reportId,
+          );
+      ref.invalidate(orderShipmentsProvider(orderId));
+      await fetchOrders();
+      return shipment;
+    } catch (e) {
+      state = state.copyWith(errorMessage: e.toString());
+      return null;
+    }
   }
 }

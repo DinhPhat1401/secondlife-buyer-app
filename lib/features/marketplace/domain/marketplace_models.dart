@@ -144,6 +144,7 @@ class MarketplaceFilterModel {
 
   MarketplaceFilterModel copyWith({
     String? categoryId,
+    bool clearCategory = false,
     String? itemId,
     String? keyword,
     double? minPrice,
@@ -153,7 +154,7 @@ class MarketplaceFilterModel {
     int? size,
   }) {
     return MarketplaceFilterModel(
-      categoryId: categoryId ?? this.categoryId,
+      categoryId: clearCategory ? null : (categoryId ?? this.categoryId),
       itemId: itemId ?? this.itemId,
       keyword: keyword ?? this.keyword,
       minPrice: minPrice ?? this.minPrice,

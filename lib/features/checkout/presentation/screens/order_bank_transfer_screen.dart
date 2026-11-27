@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../domain/checkout_models.dart';
 import '../checkout_providers.dart';
+import '../../../orders/presentation/buyer_order_providers.dart';
 
 class OrderBankTransferScreen extends ConsumerStatefulWidget {
   final String orderId;
@@ -23,6 +25,12 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
   Duration _remainingTime = const Duration(minutes: 15);
   bool _isChecking = false;
   bool _isCompleted = false;
+  bool _hasSyncedInitialExpiry = false;
+  bool _expiredDialogShown = false;
+  String? _lastKnownStatus;
+  double? _lastKnownReceived;
+  double? _lastKnownRemaining;
+  double? _lastKnownWalletCredited;
 
   bool get _isExpired => _remainingTime.inSeconds <= 0;
 
@@ -40,13 +48,37 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
     super.dispose();
   }
 
+  void _syncRemainingFromPayment(OrderBankPaymentResponse payment) {
+    final now = DateTime.now();
+    final diff = payment.expiresAt.toLocal().difference(now);
+    final nextRemaining = diff.isNegative ? Duration.zero : diff;
+    if (mounted) {
+      setState(() => _remainingTime = nextRemaining);
+    }
+    if (payment.isPaid && !_isCompleted) {
+      _isCompleted = true;
+      _pollingTimer?.cancel();
+      _countdownTimer?.cancel();
+    } else if (nextRemaining == Duration.zero && !_isCompleted) {
+      _countdownTimer?.cancel();
+    }
+  }
+
   void _startCountdown() {
+    _countdownTimer?.cancel();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
+      if (_isCompleted) {
+        timer.cancel();
+        return;
+      }
       if (_remainingTime.inSeconds <= 1) {
         timer.cancel();
         setState(() => _remainingTime = Duration.zero);
-        _showExpiredDialog();
+        if (!_expiredDialogShown) {
+          _expiredDialogShown = true;
+          _showExpiredDialog();
+        }
       } else {
         setState(() => _remainingTime = _remainingTime - const Duration(seconds: 1));
       }
@@ -67,12 +99,29 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
       final payment = await repo.getOrderBankPayment(widget.orderId);
 
       if (mounted) {
+        final changed =
+            _lastKnownStatus != payment.status ||
+            _lastKnownReceived != payment.receivedAmount ||
+            _lastKnownRemaining != payment.remainingAmount ||
+            _lastKnownWalletCredited != payment.walletCreditedAmount;
+        _lastKnownStatus = payment.status;
+        _lastKnownReceived = payment.receivedAmount;
+        _lastKnownRemaining = payment.remainingAmount;
+        _lastKnownWalletCredited = payment.walletCreditedAmount;
+
         final now = DateTime.now();
-        if (payment.expiresAt.isAfter(now)) {
-          _remainingTime = payment.expiresAt.difference(now);
+        final diff = payment.expiresAt.toLocal().difference(now);
+        final nextRemaining = diff.isNegative ? Duration.zero : diff;
+        setState(() {
+          _remainingTime = nextRemaining;
+        });
+
+        if (changed) {
+          ref.invalidate(orderBankPaymentProvider(widget.orderId));
         }
 
         if (payment.isPaid) {
+          ref.invalidate(buyerOrdersNotifierProvider);
           _isCompleted = true;
           _pollingTimer?.cancel();
           _countdownTimer?.cancel();
@@ -260,6 +309,18 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
       ),
       body: paymentAsync.when(
         data: (payment) {
+          if (!_hasSyncedInitialExpiry) {
+            _hasSyncedInitialExpiry = true;
+            _lastKnownStatus = payment.status;
+            _lastKnownReceived = payment.receivedAmount;
+            _lastKnownRemaining = payment.remainingAmount;
+            _lastKnownWalletCredited = payment.walletCreditedAmount;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _syncRemainingFromPayment(payment);
+              }
+            });
+          }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -308,7 +369,7 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
                                 icon: const Icon(Icons.shopping_bag_outlined, size: 16),
                                 label: const Text('Mua Lại Bằng Ví', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
                                 onPressed: () {
-                                  context.push('/marketplace');
+                                  context.go('/home');
                                 },
                               ),
                             ),

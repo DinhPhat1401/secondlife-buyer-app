@@ -47,6 +47,7 @@ class NotificationState {
 class NotificationNotifier extends Notifier<NotificationState> {
   @override
   NotificationState build() {
+    ref.onDispose(() => _readGeneration++);
     final userId = ref.watch(authNotifierProvider.select((s) => s.user?.id));
     if (userId != null && userId.isNotEmpty) {
       Future.microtask(() => loadData());
@@ -57,7 +58,10 @@ class NotificationNotifier extends Notifier<NotificationState> {
 
   NotificationRepository get _repository => ref.read(notificationRepositoryProvider);
 
+  int _readGeneration = 0;
+
   Future<void> loadData() async {
+    final generation = ++_readGeneration;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final unread = await _repository.getUnreadCount();
@@ -65,12 +69,14 @@ class NotificationNotifier extends Notifier<NotificationState> {
         unreadOnly: state.unreadOnly ? true : null,
         type: state.selectedType == 'ALL' ? null : state.selectedType,
       );
+      if (!ref.mounted || generation != _readGeneration) return;
       state = state.copyWith(
         notifications: items,
         unreadCount: unread,
         isLoading: false,
       );
     } catch (_) {
+      if (!ref.mounted || generation != _readGeneration) return;
       state = state.copyWith(
         isLoading: false,
         errorMessage: 'Không thể tải danh sách thông báo.',
@@ -89,6 +95,8 @@ class NotificationNotifier extends Notifier<NotificationState> {
   }
 
   Future<void> markAsRead(String id) async {
+    final target = state.notifications.where((n) => n.id == id).firstOrNull;
+    if (target != null && target.isRead) return;
     try {
       await _repository.markAsRead(id);
       final updated = state.notifications.map((n) {
@@ -111,8 +119,8 @@ class NotificationNotifier extends Notifier<NotificationState> {
   Future<void> deleteNotification(String id) async {
     try {
       await _repository.deleteNotification(id);
-      final item = state.notifications.firstWhere((n) => n.id == id, orElse: () => state.notifications.first);
-      final wasUnread = !item.isRead;
+      final target = state.notifications.where((n) => n.id == id).firstOrNull;
+      final wasUnread = target != null && !target.isRead;
       final updated = state.notifications.where((n) => n.id != id).toList();
       final newCount = wasUnread ? (state.unreadCount - 1).clamp(0, 999) : state.unreadCount;
       state = state.copyWith(notifications: updated, unreadCount: newCount);

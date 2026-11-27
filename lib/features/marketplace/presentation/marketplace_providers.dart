@@ -1,4 +1,6 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:async';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../data/marketplace_repository.dart';
 import '../domain/marketplace_models.dart';
@@ -20,7 +22,15 @@ class MarketplaceFilterNotifier extends Notifier<MarketplaceFilterModel> {
 final marketplaceFilterProvider =
     NotifierProvider<MarketplaceFilterNotifier, MarketplaceFilterModel>(MarketplaceFilterNotifier.new);
 
-final marketplacePostsProvider = FutureProvider<List<MarketplaceProductModel>>((ref) async {
+void _refreshWhileVisible(Ref ref) {
+  final timer = Timer.periodic(const Duration(seconds: 45), (_) {
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) ref.invalidateSelf();
+  });
+  ref.onDispose(timer.cancel);
+}
+
+final marketplacePostsProvider = FutureProvider.autoDispose<List<MarketplaceProductModel>>((ref) async {
+  _refreshWhileVisible(ref);
   final repository = ref.watch(marketplaceRepositoryProvider);
   final filter = ref.watch(marketplaceFilterProvider);
   return repository.getMarketplacePosts(
@@ -31,7 +41,8 @@ final marketplacePostsProvider = FutureProvider<List<MarketplaceProductModel>>((
   );
 });
 
-final postDetailProvider = FutureProvider.family<MarketplaceProductModel, String>((ref, postId) async {
+final postDetailProvider = FutureProvider.autoDispose.family<MarketplaceProductModel, String>((ref, postId) async {
+  _refreshWhileVisible(ref);
   final repository = ref.watch(marketplaceRepositoryProvider);
   return repository.getPostDetail(postId);
 });

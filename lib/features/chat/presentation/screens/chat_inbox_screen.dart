@@ -68,7 +68,7 @@ class _ChatInboxScreenState extends ConsumerState<ChatInboxScreen> {
                           style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFE65100), fontSize: 13),
                         ),
                         Text(
-                          'Xem danh sách khách hàng đang đề xuất mặc cả sản phẩm',
+                          'Xem các đề xuất trả giá bạn đã gửi cho người bán',
                           style: TextStyle(fontSize: 11, color: Color(0xFF795548)),
                         ),
                       ],

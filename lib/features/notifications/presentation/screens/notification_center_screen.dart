@@ -19,10 +19,11 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
   final List<({String label, String code})> _categories = const [
     (label: 'Tất cả', code: 'ALL'),
     (label: 'Đơn hàng', code: 'ORDER'),
+    (label: 'Kiểm định', code: 'INSPECTION'),
     (label: 'Trả giá', code: 'NEGOTIATION'),
     (label: 'Tin nhắn', code: 'CHAT'),
     (label: 'Ví & Tiền', code: 'WALLET'),
-    (label: 'Kiểm định', code: 'INSPECTION'),
+    (label: 'Khiếu nại', code: 'REPORT'),
   ];
 
   String _formatTimeAgo(DateTime dt) {
@@ -34,32 +35,117 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
     return DateFormat('dd/MM/yyyy').format(dt);
   }
 
-  void _handleNotificationTap(NotificationModel notif) {
-    ref.read(notificationNotifierProvider.notifier).markAsRead(notif.id);
+  String? _resolveNotificationRoute(NotificationModel notif) {
+    final rawUrl = notif.targetUrl?.trim();
+    final refType = (notif.referenceType ?? '').toUpperCase();
+    final refId = notif.referenceId?.trim();
+    final isInspectionRef =
+        notif.type == NotificationType.inspection ||
+        refType == 'INSPECTION' ||
+        refType == 'INSPECTION_ORDER';
 
-    if (notif.targetUrl != null && notif.targetUrl!.isNotEmpty) {
-      context.push(notif.targetUrl!);
-      return;
+    if (rawUrl != null && rawUrl.isNotEmpty) {
+      final parsed = Uri.tryParse(rawUrl);
+      var path = (parsed?.path ?? rawUrl).trim();
+      if (path.length > 1 && path.endsWith('/')) {
+        path = path.substring(0, path.length - 1);
+      }
+
+      if (path == '/' || path == '/home' || path == '/marketplace') {
+        return '/home';
+      }
+
+      final inspectionMatch = RegExp(
+        r'^/buyer/inspections/([^/]+)(?:/decision)?$',
+      ).firstMatch(path);
+      if (inspectionMatch != null) {
+        final id = Uri.encodeComponent(inspectionMatch.group(1)!);
+        return path.endsWith('/decision')
+            ? '/buyer/inspections/$id/decision'
+            : '/buyer/inspections/$id';
+      }
+
+      final orderMatch = RegExp(
+        r'^/(?:buyer/)?orders/([^/]+)$',
+      ).firstMatch(path);
+      if (orderMatch != null) {
+        final id = Uri.encodeComponent(orderMatch.group(1)!);
+        if (isInspectionRef) {
+          final targetId = (refId != null && refId.isNotEmpty)
+              ? Uri.encodeComponent(refId)
+              : id;
+          return '/buyer/inspections/$targetId';
+        }
+        return '/buyer/orders/$id';
+      }
+
+      final postMatch = RegExp(
+        r'^/(?:posts|products)/([^/]+)$',
+      ).firstMatch(path);
+      if (postMatch != null) {
+        return '/products/${Uri.encodeComponent(postMatch.group(1)!)}';
+      }
+
+      if (path == '/reports' ||
+          path.startsWith('/reports/') ||
+          path == '/disputes') {
+        return '/disputes';
+      }
+
+      if (path == '/wallet' || path.startsWith('/wallet/')) {
+        return '/wallet';
+      }
+
+      if (path == '/profile' || path.startsWith('/profile/')) {
+        return '/profile';
+      }
+
+      if (path == '/negotiations' || path == '/buyer/negotiations') {
+        return '/negotiations';
+      }
+
+      if (path == '/orders' ||
+          path == '/inspection-orders' ||
+          path == '/chats' ||
+          path.startsWith('/chats/') ||
+          path == '/chat' ||
+          path.startsWith('/shipments/tracking/')) {
+        final query = parsed?.hasQuery == true ? '?${parsed!.query}' : '';
+        return '$path$query';
+      }
     }
 
     switch (notif.type) {
       case NotificationType.order:
-        context.push('/orders');
-        break;
+        return '/orders';
       case NotificationType.negotiation:
-        context.push('/negotiations');
-        break;
+        return '/negotiations';
       case NotificationType.chat:
-        context.push('/chats');
-        break;
+        return '/chats';
       case NotificationType.wallet:
-        context.push('/wallet');
-        break;
+        return '/wallet';
       case NotificationType.inspection:
-        context.push('/orders');
-        break;
+        if (refId != null && refId.isNotEmpty) {
+          return '/buyer/inspections/${Uri.encodeComponent(refId)}';
+        }
+        return '/inspection-orders';
+      case NotificationType.report:
+        return '/disputes';
+      case NotificationType.listing:
+        if (refId != null && refId.isNotEmpty) {
+          return '/products/${Uri.encodeComponent(refId)}';
+        }
+        return '/home';
       case NotificationType.system:
-        break;
+        return null;
+    }
+  }
+
+  void _handleNotificationTap(NotificationModel notif) {
+    ref.read(notificationNotifierProvider.notifier).markAsRead(notif.id);
+    final route = _resolveNotificationRoute(notif);
+    if (route != null && route.isNotEmpty) {
+      context.push(route);
     }
   }
 

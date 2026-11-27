@@ -253,14 +253,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                   size: 22,
                                 ),
                                 const SizedBox(width: 10),
-                                Text(
-                                  'Tìm tủ lạnh, máy giặt, nồi cơm điện...',
-                                  style: TextStyle(
-                                    color: Colors.grey.shade500,
-                                    fontSize: 14,
+                                Expanded(
+                                  child: Text(
+                                    'Tìm tủ lạnh, máy giặt, nồi cơm điện...',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.grey.shade500,
+                                      fontSize: 14,
+                                    ),
                                   ),
                                 ),
-                                const Spacer(),
+                                const SizedBox(width: 8),
                                 Container(
                                   padding: const EdgeInsets.all(4),
                                   decoration: BoxDecoration(
@@ -327,12 +331,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         color: Colors.white,
                                       ),
                                       SizedBox(width: 4),
-                                      Text(
-                                        'ĐÃ KIỂM ĐỊNH KỸ THUẬT',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
+                                      Flexible(
+                                        child: Text(
+                                          'ĐÃ KIỂM ĐỊNH KỸ THUẬT',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.bold,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -443,8 +451,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                   .notifier,
                                             )
                                             .updateFilter(
-                                              (s) =>
-                                                  s.copyWith(categoryId: null),
+                                              (s) => s.copyWith(
+                                                clearCategory: true,
+                                              ),
                                             );
                                       },
                                     ),

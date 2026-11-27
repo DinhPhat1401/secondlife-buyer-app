@@ -35,10 +35,12 @@ const _listingReasons = <String, String>{
 class BuyerDisputesScreen extends ConsumerStatefulWidget {
   final String? initialOrderId;
   final String? initialPostId;
+  final String? initialReportId;
   const BuyerDisputesScreen({
     super.key,
     this.initialOrderId,
     this.initialPostId,
+    this.initialReportId,
   });
 
   @override
@@ -878,7 +880,12 @@ class _CreateReportSheetState extends ConsumerState<_CreateReportSheet> {
     final orders = ref
         .watch(buyerOrdersNotifierProvider)
         .orders
-        .where((order) => order.status != OrderStatus.pending)
+        .where(
+          (order) =>
+              order.status != OrderStatus.pending &&
+              order.status != OrderStatus.cancelled &&
+              order.status != OrderStatus.expired,
+        )
         .toList(growable: false);
     final reasons = _isOrder ? _orderReasons : _listingReasons;
     if (!reasons.containsKey(_reason)) _reason = reasons.keys.first;
@@ -976,6 +983,7 @@ class _CreateReportSheetState extends ConsumerState<_CreateReportSheet> {
                 ),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
+                key: ValueKey<bool>(_isOrder),
                 isExpanded: true,
                 initialValue: _reason,
                 decoration: const InputDecoration(

@@ -96,20 +96,7 @@ class CheckoutRepository {
       final preferred = addresses.where((row) => row.isDefault).firstOrNull;
       return preferred?.address ?? addresses.firstOrNull?.address;
     } on DioException catch (e) {
-      if (e.response?.statusCode != 404) throw AppException.fromDio(e);
-    }
-    try {
-      final response = await _client.dio.get(
-        ApiEndpoints.shippingDeliveryAddress,
-      );
-      final raw = response.data;
-      final data = raw is Map ? (raw['data'] ?? raw) : null;
-      if (data is! Map || data.isEmpty) return null;
-      final address = DeliveryAddressModel.fromJson(
-        Map<String, dynamic>.from(data),
-      );
-      return address.isValid ? address : null;
-    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
       throw AppException.fromDio(e);
     }
   }
@@ -145,19 +132,31 @@ class CheckoutRepository {
       }
       return _fromAddressBook(data);
     } on DioException catch (e) {
-      if (e.response?.statusCode != 404) throw AppException.fromDio(e);
+      throw AppException.fromDio(e);
     }
+  }
+
+  Future<DeliveryAddressModel> setDefaultDeliveryAddress(String addressId) async {
     try {
       final response = await _client.dio.put(
-        ApiEndpoints.shippingDeliveryAddress,
-        data: address.toJson(),
+        '${ApiEndpoints.buyerDeliveryAddresses}/${Uri.encodeComponent(addressId)}/default',
       );
       final raw = response.data;
       final data = raw is Map ? (raw['data'] ?? raw) : null;
       if (data is! Map) {
-        throw AppException(message: 'Máy chủ không trả về địa chỉ đã lưu.');
+        throw AppException(message: 'Không thể cập nhật địa chỉ mặc định.');
       }
-      return DeliveryAddressModel.fromJson(Map<String, dynamic>.from(data));
+      return _fromAddressBook(data);
+    } on DioException catch (e) {
+      throw AppException.fromDio(e);
+    }
+  }
+
+  Future<void> deleteDeliveryAddress(String addressId) async {
+    try {
+      await _client.dio.delete(
+        '${ApiEndpoints.buyerDeliveryAddresses}/${Uri.encodeComponent(addressId)}',
+      );
     } on DioException catch (e) {
       throw AppException.fromDio(e);
     }

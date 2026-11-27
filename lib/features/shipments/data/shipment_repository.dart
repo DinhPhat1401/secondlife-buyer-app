@@ -11,6 +11,12 @@ final shipmentRepositoryProvider = Provider<ShipmentRepository>((ref) {
   return ShipmentRepository(client: client);
 });
 
+final orderShipmentsProvider = FutureProvider.autoDispose
+    .family<List<ShipmentTrackingModel>, String>((ref, orderId) async {
+      if (orderId.trim().isEmpty) return const [];
+      return ref.watch(shipmentRepositoryProvider).getOrderShipments(orderId);
+    });
+
 class ShipmentRepository {
   final ApiClient client;
 
@@ -66,6 +72,31 @@ class ShipmentRepository {
     );
     final list = _extractList(response.data);
     return list.map(ShipmentTrackingModel.fromJson).toList();
+  }
+
+  /// POST /api/v1/orders/{orderId}/shipments (e.g. leg: BUYER_TO_SELLER for approved return)
+  Future<ShipmentTrackingModel> createOrderShipment(
+    String orderId, {
+    required String requestId,
+    required String leg,
+    String? reportId,
+    String? reason,
+  }) async {
+    final response = await client.post<Map<String, dynamic>>(
+      ApiEndpoints.orderShipments(orderId),
+      data: <String, dynamic>{
+        'requestId': requestId,
+        'leg': leg,
+        if (reportId != null && reportId.trim().isNotEmpty)
+          'reportId': reportId.trim(),
+        if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
+      },
+    );
+    if (response.data == null) {
+      throw AppException(message: 'Hệ thống chưa phản hồi vận đơn mới.');
+    }
+    final payload = response.data!['data'] ?? response.data!;
+    return ShipmentTrackingModel.fromJson(payload as Map<String, dynamic>);
   }
 
   Future<List<ShipmentTimelineEvent>> getShipmentEvents(String shipmentId) async {

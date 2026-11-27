@@ -24,7 +24,6 @@ class _InspectionProposalComposerDialogState
     extends State<InspectionProposalComposerDialog> {
   late int _buyerFeePercent = _initialPercent(widget.draft.request);
   bool _isSubmitting = false;
-  bool _allowPop = false;
   String? _error;
 
   static int _initialPercent(InspectionBuyRequestModel req) {
@@ -72,10 +71,7 @@ class _InspectionProposalComposerDialogState
         });
         return;
       }
-      setState(() => _allowPop = true);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop(order);
-      });
+      if (mounted) Navigator.of(context).pop(order);
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -93,20 +89,25 @@ class _InspectionProposalComposerDialogState
     final sellerPct = 100 - _buyerFeePercent;
 
     return PopScope<InspectionOrderModel>(
-      canPop: _allowPop,
+      canPop: !_isSubmitting,
       child: AlertDialog(
-        titlePadding: const EdgeInsets.fromLTRB(20, 20, 16, 8),
+        titlePadding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
         contentPadding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
         actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        title: const Row(
+        title: Row(
           children: [
-            Icon(Icons.verified_outlined, color: Color(0xFF0D9488)),
-            SizedBox(width: 8),
-            Expanded(
+            const Icon(Icons.verified_outlined, color: Color(0xFF0D9488)),
+            const SizedBox(width: 8),
+            const Expanded(
               child: Text(
                 'Đề xuất kiểm định',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
+            ),
+            IconButton(
+              tooltip: 'Đóng',
+              onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close, size: 20),
             ),
           ],
         ),
@@ -222,26 +223,27 @@ class _InspectionProposalComposerDialogState
           ),
         ),
         actions: [
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _isSubmitting ? null : _submit,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0D9488),
-                foregroundColor: Colors.white,
-              ),
-              icon: _isSubmitting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.send_rounded, size: 17),
-              label: Text(_isSubmitting ? 'Đang gửi...' : 'Gửi đề xuất'),
+          TextButton(
+            onPressed: _isSubmitting ? null : () => Navigator.of(context).pop(),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton.icon(
+            onPressed: _isSubmitting ? null : _submit,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+              foregroundColor: Colors.white,
             ),
+            icon: _isSubmitting
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.send_rounded, size: 17),
+            label: Text(_isSubmitting ? 'Đang gửi...' : 'Gửi đề xuất'),
           ),
         ],
       ),

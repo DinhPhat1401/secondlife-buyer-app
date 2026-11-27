@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../orders/presentation/buyer_order_providers.dart';
 import '../../wallet/presentation/wallet_providers.dart';
 import '../data/checkout_repository.dart';
 import '../domain/checkout_models.dart';
@@ -193,6 +194,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
         ref.invalidate(sellerWalletNotifierProvider);
       }
 
+      ref.invalidate(buyerOrdersNotifierProvider);
       _requestIds.clear();
       state = state.copyWith(isSubmitting: false, successOrderId: orderId);
       return orderId;

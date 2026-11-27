@@ -48,9 +48,12 @@ class RouterNotifier extends ChangeNotifier {
 
     // Public marketplace browsing is permitted
     final isPublicRoute =
+        state.matchedLocation == '/' ||
         state.matchedLocation == '/home' ||
+        state.matchedLocation == '/marketplace' ||
         state.matchedLocation == '/search' ||
-        state.matchedLocation.startsWith('/products/');
+        state.matchedLocation.startsWith('/products/') ||
+        state.matchedLocation.startsWith('/posts/');
 
     if (!isAuth && !isLoggingIn && !isPublicRoute) {
       return '/login';
@@ -81,6 +84,44 @@ final routerProvider = Provider<GoRouter>((ref) {
     initialLocation: '/splash',
     refreshListenable: notifier,
     redirect: notifier.redirect,
+    errorBuilder: (context, state) => Scaffold(
+      appBar: AppBar(title: const Text('Không tìm thấy trang')),
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.explore_off_outlined,
+                  size: 56,
+                  color: Colors.grey,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Đường dẫn không tồn tại hoặc đã thay đổi.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  state.uri.toString(),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: () => context.go('/home'),
+                  icon: const Icon(Icons.home_outlined),
+                  label: const Text('Về trang chủ'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
     routes: [
       GoRoute(
         path: '/splash',
@@ -104,14 +145,55 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/unauthorized',
-        builder: (context, state) => const Scaffold(
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(title: const Text('Không có quyền truy cập')),
           body: SafeArea(
             child: Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'Tài khoản này không có quyền sử dụng ứng dụng người mua.',
-                  textAlign: TextAlign.center,
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.lock_person_outlined,
+                      size: 56,
+                      color: Colors.orange,
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Tài khoản này không có quyền sử dụng ứng dụng người mua.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => context.go('/home'),
+                          icon: const Icon(Icons.arrow_back),
+                          label: const Text('Về trang chủ'),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () async {
+                            await ref
+                                .read(authNotifierProvider.notifier)
+                                .logout();
+                            if (context.mounted) {
+                              context.go('/login');
+                            }
+                          },
+                          icon: const Icon(Icons.logout),
+                          label: const Text('Đăng xuất'),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -123,12 +205,31 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => BuyerDisputesScreen(
           initialOrderId: state.uri.queryParameters['orderId'],
           initialPostId: state.uri.queryParameters['postId'],
+          initialReportId: state.uri.queryParameters['reportId'],
+        ),
+      ),
+      GoRoute(
+        path: '/reports',
+        builder: (context, state) => const BuyerDisputesScreen(),
+      ),
+      GoRoute(
+        path: '/reports/:reportId',
+        builder: (context, state) => BuyerDisputesScreen(
+          initialReportId: state.pathParameters['reportId'],
         ),
       ),
 
       // Main Navigation Tabs
       GoRoute(
+        path: '/',
+        redirect: (_, _) => '/home',
+      ),
+      GoRoute(
         path: '/home',
+        builder: (context, state) => const BuyerMainScreen(initialIndex: 0),
+      ),
+      GoRoute(
+        path: '/marketplace',
         builder: (context, state) => const BuyerMainScreen(initialIndex: 0),
       ),
       GoRoute(
@@ -144,9 +245,33 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(
+        path: '/buyer/orders/:orderId',
+        builder: (context, state) => BuyerMainScreen(
+          initialIndex: 2,
+          initialOrderTab: 0,
+          initialOrderId: state.pathParameters['orderId'],
+        ),
+      ),
+      GoRoute(
+        path: '/orders/:orderId',
+        builder: (context, state) => BuyerMainScreen(
+          initialIndex: 2,
+          initialOrderTab: 0,
+          initialOrderId: state.pathParameters['orderId'],
+        ),
+      ),
+      GoRoute(
         path: '/inspection-orders',
         builder: (context, state) =>
             const BuyerMainScreen(initialIndex: 2, initialOrderTab: 1),
+      ),
+      GoRoute(
+        path: '/buyer/inspections/:inspectionId',
+        builder: (context, state) => BuyerMainScreen(
+          initialIndex: 2,
+          initialOrderTab: 1,
+          initialInspectionId: state.pathParameters['inspectionId'],
+        ),
       ),
       GoRoute(
         path: '/buyer/inspections/:inspectionId/decision',
@@ -160,10 +285,21 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/profile',
         builder: (context, state) => const BuyerMainScreen(initialIndex: 3),
       ),
+      GoRoute(
+        path: '/profile/security',
+        builder: (context, state) => const BuyerMainScreen(initialIndex: 3),
+      ),
 
       // Sub-screens
       GoRoute(
         path: '/products/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return ProductDetailScreen(postId: id);
+        },
+      ),
+      GoRoute(
+        path: '/posts/:id',
         builder: (context, state) {
           final id = state.pathParameters['id']!;
           return ProductDetailScreen(postId: id);
@@ -197,6 +333,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/wallet',
         builder: (context, state) => const BuyerWalletScreen(),
+      ),
+      GoRoute(
+        path: '/wallet/withdrawals/:id',
+        builder: (context, state) => BuyerWalletScreen(
+          initialWithdrawalId: state.pathParameters['id'],
+        ),
       ),
       GoRoute(
         path: '/notifications',

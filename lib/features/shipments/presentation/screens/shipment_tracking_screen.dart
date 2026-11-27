@@ -102,8 +102,14 @@ class _ShipmentTrackingScreenState extends ConsumerState<ShipmentTrackingScreen>
     if (s == 'CREATION_UNCERTAIN') {
       return SlBadge.warning('Đang xác minh tạo đơn');
     }
-    if (s == 'CANCELLED' || s == 'CANCELED' || s == 'REJECTED' || s == 'EXPIRED') {
-      return SlBadge.error('Đã hủy vận đơn');
+    if (s == 'CANCELLED' ||
+        s == 'CANCELED' ||
+        s == 'FAILED' ||
+        s == 'REJECTED' ||
+        s == 'EXPIRED') {
+      return SlBadge.error(
+        s == 'FAILED' ? 'Giao hàng thất bại' : 'Đã hủy vận đơn',
+      );
     }
     if (s == 'ASSIGNING_DRIVER' || s == 'PENDING') {
       return SlBadge.warning(isReturn ? 'Đang tìm tài xế trả hàng' : 'Đang tìm tài xế');

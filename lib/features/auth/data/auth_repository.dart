@@ -1,3 +1,5 @@
+import 'package:dio/dio.dart';
+import '../../../core/network/error_handler.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/storage/secure_storage_service.dart';
@@ -140,15 +142,77 @@ class AuthRepository {
     final token = await storage.getAccessToken();
     if (token == null || token.isEmpty) return null;
 
-    final response = await client.get<Map<String, dynamic>>(
-      ApiEndpoints.userMe,
-    );
-    if (response.data != null) {
-      final user = UserModel.fromJson(response.data!);
-      await storage.saveUser(user.toJson());
-      return user;
+    try {
+      final response = await client.get<Map<String, dynamic>>(
+        ApiEndpoints.userMe,
+      );
+      if (response.data != null) {
+        final user = UserModel.fromJson(response.data!);
+        await storage.saveUser(user.toJson());
+        return user;
+      }
+    } on AppException catch (error) {
+      final code = error.statusCode;
+      final temporaryFailure =
+          code == null || code == 408 || code == 429 || code >= 500;
+      // Recheck storage: a rejected refresh may already have cleared auth.
+      if (temporaryFailure && await storage.getAccessToken() != null) {
+        final cachedUser = await storage.getUser();
+        if (cachedUser != null) return UserModel.fromJson(cachedUser);
+      }
+      rethrow;
     }
     return null;
+  }
+
+  Future<String> uploadAvatar(String filePath) async {
+    final formData = FormData.fromMap({
+      'file': await MultipartFile.fromFile(filePath),
+      'folder': 'secondlife/avatars',
+    });
+    final response = await client.post<dynamic>(
+      ApiEndpoints.mediaUpload,
+      data: formData,
+    );
+    final raw = response.data;
+    if (raw is String && raw.trim().isNotEmpty) return raw.trim();
+    if (raw is Map) {
+      final inner = raw['data'] ?? raw;
+      if (inner is String && inner.trim().isNotEmpty) return inner.trim();
+      if (inner is Map) {
+        final url = (inner['url'] ?? inner['secureUrl'] ?? inner['secure_url'] ?? inner['fileUrl'])?.toString().trim();
+        if (url != null && url.isNotEmpty) return url;
+      }
+    }
+    throw AppException(message: 'Không thể tải ảnh đại diện lên máy chủ.');
+  }
+
+  Future<UserModel> updateProfile({
+    required String fullName,
+    String? phone,
+    String? avatarUrl,
+  }) async {
+    final payload = <String, dynamic>{
+      'fullName': fullName.trim(),
+      if (phone != null) 'phone': phone.trim(),
+      if (avatarUrl != null && avatarUrl.trim().isNotEmpty) 'avatarUrl': avatarUrl.trim(),
+    };
+    final response = await client.patch<Map<String, dynamic>>(
+      ApiEndpoints.userMe,
+      data: payload,
+    );
+    final raw = response.data;
+    final data = (raw != null && raw['data'] is Map<String, dynamic>)
+        ? raw['data'] as Map<String, dynamic>
+        : (raw ?? <String, dynamic>{});
+    final cached = await storage.getUser();
+    final merged = <String, dynamic>{
+      if (cached != null) ...cached,
+      ...data,
+    };
+    final user = UserModel.fromJson(merged);
+    await storage.saveUser(user.toJson());
+    return user;
   }
 
   Future<void> logout() async {

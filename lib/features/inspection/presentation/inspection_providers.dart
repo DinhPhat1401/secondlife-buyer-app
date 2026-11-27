@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/error_handler.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../checkout/domain/checkout_models.dart';
+import '../../orders/presentation/buyer_order_providers.dart';
 import '../../shipments/data/shipment_repository.dart';
 import '../../shipments/domain/shipment_models.dart';
 import '../../wallet/presentation/wallet_providers.dart';
@@ -44,6 +45,10 @@ final inspectionQuoteProvider =
 
 final myBuyerInspectionOrdersProvider =
     FutureProvider.autoDispose<List<InspectionOrderModel>>((ref) async {
+      final isAuthenticated = ref.watch(
+        authNotifierProvider.select((s) => s.isAuthenticated),
+      );
+      if (!isAuthenticated) return const [];
       final repo = ref.watch(inspectionRepositoryProvider);
       return repo.getMyBuyerInspectionOrders();
     });
@@ -55,6 +60,12 @@ final inspectionOrderShipmentsProvider =
     ) async {
       final repo = ref.watch(shipmentRepositoryProvider);
       return repo.getInspectionShipments(inspectionOrderId);
+    });
+
+final inspectionReturnFeeProvider = FutureProvider.autoDispose
+    .family<InspectionReturnFeeModel?, String>((ref, orderId) async {
+      final repo = ref.watch(inspectionRepositoryProvider);
+      return repo.getInspectionReturnFee(orderId);
     });
 
 class InspectionSubmissionState {
@@ -113,6 +124,7 @@ class InspectionSubmissionNotifier extends Notifier<InspectionSubmissionState> {
       final repo = ref.read(inspectionRepositoryProvider);
       await repo.payInspectionFee(orderId);
       ref.invalidate(myBuyerInspectionOrdersProvider);
+      ref.invalidate(buyerOrdersNotifierProvider);
       ref.invalidate(sellerWalletNotifierProvider);
       state = state.copyWith(isSubmitting: false);
       return true;
@@ -180,6 +192,7 @@ class InspectionSubmissionNotifier extends Notifier<InspectionSubmissionState> {
         deliveryAddress: deliveryAddress,
       );
       ref.invalidate(myBuyerInspectionOrdersProvider);
+      ref.invalidate(buyerOrdersNotifierProvider);
       ref.invalidate(sellerWalletNotifierProvider);
       state = state.copyWith(isSubmitting: false);
       return true;
@@ -201,6 +214,7 @@ class InspectionSubmissionNotifier extends Notifier<InspectionSubmissionState> {
       final repo = ref.read(inspectionRepositoryProvider);
       await repo.rejectPurchase(orderId, reason: reason);
       ref.invalidate(myBuyerInspectionOrdersProvider);
+      ref.invalidate(inspectionReturnFeeProvider(orderId));
       state = state.copyWith(isSubmitting: false);
       return true;
     } on AppException catch (e) {
@@ -212,6 +226,36 @@ class InspectionSubmissionNotifier extends Notifier<InspectionSubmissionState> {
         errorMessage: 'Lỗi gửi yêu cầu từ chối mua: $e',
       );
       return false;
+    }
+  }
+
+  Future<InspectionReturnFeeModel?> payReturnFee(
+    String orderId, {
+    required double maxAmount,
+  }) async {
+    state = state.copyWith(isSubmitting: true, errorMessage: null);
+    try {
+      final repo = ref.read(inspectionRepositoryProvider);
+      final updated = await repo.payInspectionReturnFee(
+        orderId,
+        maxAmount: maxAmount,
+      );
+      ref.invalidate(inspectionReturnFeeProvider(orderId));
+      ref.invalidate(myBuyerInspectionOrdersProvider);
+      ref.invalidate(buyerOrdersNotifierProvider);
+      ref.invalidate(sellerWalletNotifierProvider);
+      state = state.copyWith(isSubmitting: false);
+      return updated;
+    } on AppException catch (e) {
+      state = state.copyWith(isSubmitting: false, errorMessage: e.message);
+      return null;
+    } catch (_) {
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage:
+            'Không thể nộp cước hoàn từ ví lúc này. Vui lòng kiểm tra lại số dư ví.',
+      );
+      return null;
     }
   }
 }

@@ -14,18 +14,20 @@ void showVietQrDepositSheet(BuildContext context, WidgetRef ref) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (ctx) => const _VietQrDepositSheetContent(),
+    builder: (ctx) => const VietQrDepositSheet(),
   );
 }
 
-class _VietQrDepositSheetContent extends ConsumerStatefulWidget {
-  const _VietQrDepositSheetContent();
+class VietQrDepositSheet extends ConsumerStatefulWidget {
+  final Map<String, dynamic>? initialDepositInfo;
+
+  const VietQrDepositSheet({super.key, this.initialDepositInfo});
 
   @override
-  ConsumerState<_VietQrDepositSheetContent> createState() => _VietQrDepositSheetContentState();
+  ConsumerState<VietQrDepositSheet> createState() => _VietQrDepositSheetState();
 }
 
-class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetContent> {
+class _VietQrDepositSheetState extends ConsumerState<VietQrDepositSheet> {
   final _amountController = TextEditingController(text: '500000');
   bool _isLoading = false;
   Map<String, dynamic>? _depositInfo;
@@ -33,10 +35,16 @@ class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetC
   Timer? _countdownTimer;
   Timer? _pollingTimer;
   Duration _remainingTime = const Duration(minutes: 15);
-  double _initialBalance = 0.0;
+  bool _checkingDeposit = false;
   bool _isSuccess = false;
 
   bool get _isExpired => _remainingTime.inSeconds <= 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _depositInfo = widget.initialDepositInfo;
+  }
 
   @override
   void dispose() {
@@ -63,17 +71,17 @@ class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetC
 
   void _startPolling() {
     _pollingTimer?.cancel();
-    // Lấy số dư ban đầu để so sánh khi tiền về ví
-    final wallet = ref.read(sellerWalletNotifierProvider).wallet;
-    _initialBalance = wallet?.balance ?? 0.0;
+
 
     // Polling mỗi 3 giây kiểm tra xem tiền đã vào ví chưa
     _pollingTimer = Timer.periodic(const Duration(seconds: 3), (_) async {
-      if (!mounted || _isExpired || _isSuccess) return;
+      final id = _depositInfo?['id']?.toString();
+      if (id == null || !mounted || _isExpired || _isSuccess || _checkingDeposit) return;
+      _checkingDeposit = true;
       try {
         final repo = ref.read(walletRepositoryProvider);
-        final currentWallet = await repo.getMyWallet();
-        if (currentWallet.balance > _initialBalance) {
+        final completed = await repo.isDepositCompleted(id);
+        if (mounted && id == _depositInfo?['id'] && completed) {
           _isSuccess = true;
           _pollingTimer?.cancel();
           _countdownTimer?.cancel();
@@ -84,7 +92,11 @@ class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetC
             _showSuccessModal();
           }
         }
-      } catch (_) {}
+      } catch (_) {
+        // Retry transient failures on the next tick.
+      } finally {
+        _checkingDeposit = false;
+      }
     });
   }
 
@@ -239,64 +251,73 @@ class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetC
     final minutes = _remainingTime.inMinutes.remainder(60).toString().padLeft(2, '0');
     final seconds = _remainingTime.inSeconds.remainder(60).toString().padLeft(2, '0');
 
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        top: 20,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.qr_code_2_rounded, color: AppColors.primary, size: 28),
-              const SizedBox(width: 10),
-              const Text(
-                'Nạp Tiền Ví Qua VietQR',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const Spacer(),
-              IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.pop(context),
-              ),
-            ],
+    return SafeArea(
+      top: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.92,
+        ),
+        child: SingleChildScrollView(
+          padding: EdgeInsets.only(
+            left: 20,
+            right: 20,
+            top: 20,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 24,
           ),
-          const Divider(height: 20),
-
-          if (_depositInfo == null) ...[
-            const Text(
-              'Chọn nhanh số tiền nạp:',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                _buildQuickAmount(200000),
-                const SizedBox(width: 8),
-                _buildQuickAmount(500000),
-                const SizedBox(width: 8),
-                _buildQuickAmount(1000000),
-              ],
-            ),
-            const SizedBox(height: 16),
-
-            const Text(
-              'Hoặc nhập số tiền (VNĐ):',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _amountController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                suffixText: '₫',
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(Icons.qr_code_2_rounded, color: AppColors.primary, size: 28),
+                  const SizedBox(width: 10),
+                  const Expanded(
+                    child: Text(
+                      'Nạp Tiền Ví Qua VietQR',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
               ),
-            ),
+              const Divider(height: 20),
+
+              if (_depositInfo == null) ...[
+                const Text(
+                  'Chọn nhanh số tiền nạp:',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    _buildQuickAmount(200000),
+                    const SizedBox(width: 8),
+                    _buildQuickAmount(500000),
+                    const SizedBox(width: 8),
+                    _buildQuickAmount(1000000),
+                  ],
+                ),
+                const SizedBox(height: 16),
+
+                const Text(
+                  'Hoặc nhập số tiền (VNĐ):',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _amountController,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  decoration: InputDecoration(
+                    suffixText: '₫',
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
             const SizedBox(height: 20),
 
             SizedBox(
@@ -497,9 +518,12 @@ class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetC
                         child: CircularProgressIndicator(strokeWidth: 2, color: Colors.green),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Đang lắng nghe SePay tự động nạp tiền...',
-                        style: TextStyle(fontSize: 12, color: Colors.green.shade800, fontWeight: FontWeight.w500),
+                      Flexible(
+                        child: Text(
+                          'Đang lắng nghe SePay tự động nạp tiền...',
+                          style: TextStyle(fontSize: 12, color: Colors.green.shade800, fontWeight: FontWeight.w500),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       ),
                     ],
                   ),
@@ -524,6 +548,8 @@ class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetC
           ],
         ],
       ),
+    ),
+    ),
     );
   }
 
@@ -532,10 +558,16 @@ class _VietQrDepositSheetContentState extends ConsumerState<_VietQrDepositSheetC
     if (_depositInfo!['qrCode'] != null && _depositInfo!['qrCode'].toString().isNotEmpty) {
       return _depositInfo!['qrCode'].toString();
     }
-    final acc = _depositInfo!['bankAccountNumber'] ?? _depositInfo!['accountNumber'] ?? '';
-    final bank = _depositInfo!['bankName'] ?? 'MBBank';
+    final acc = Uri.encodeComponent(
+      (_depositInfo!['bankAccountNumber'] ?? _depositInfo!['accountNumber'] ?? '').toString().trim(),
+    );
+    final bank = Uri.encodeComponent(
+      (_depositInfo!['bankName'] ?? 'MBBank').toString().trim(),
+    );
     final amount = (_depositInfo!['amount'] is num) ? (_depositInfo!['amount'] as num).toInt() : 0;
-    final code = _depositInfo!['code'] ?? _depositInfo!['transferContent'] ?? '';
+    final code = Uri.encodeComponent(
+      (_depositInfo!['code'] ?? _depositInfo!['transferContent'] ?? '').toString().trim(),
+    );
     return 'https://qr.sepay.vn/img?acc=$acc&bank=$bank&amount=$amount&des=$code';
   }
 

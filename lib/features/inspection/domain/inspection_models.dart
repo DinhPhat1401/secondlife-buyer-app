@@ -399,6 +399,7 @@ class InspectionBuyRequestModel {
       'buyerDeliveryAddress': {
         'name': buyerDeliveryAddress.name,
         'phone': buyerDeliveryAddress.phone,
+        'address': buyerDeliveryAddress.address,
         'latitude': buyerDeliveryAddress.latitude,
         'longitude': buyerDeliveryAddress.longitude,
       },
@@ -771,6 +772,26 @@ class InspectionOrderModel {
   bool get buyerNeedsToPayFee => isWaitingFeePayment && buyerPaidAt == null;
   bool get buyerNeedsFinalPayment => isPassed && finalPaymentPaidAt == null;
 
+  bool get isBuyerRejectedOrExpired {
+    final cs = (customerStatus ?? '').toUpperCase();
+    if (cs.contains('REJECT') || cs.contains('EXPIRED')) return true;
+    if (isPassed &&
+        finalPaymentPaidAt == null &&
+        finalPaymentDeadline != null &&
+        finalPaymentDeadline!.isBefore(DateTime.now())) {
+      return true;
+    }
+    return false;
+  }
+
+  bool get shouldCheckReturnFee =>
+      isAtCenter &&
+      id.isNotEmpty &&
+      (isFailed ||
+          isCancelled ||
+          isBuyerRejectedOrExpired ||
+          feeSettledAt != null);
+
   String get statusLabel {
     switch (status) {
       case 'WAITING_SELLER_APPROVAL':
@@ -785,21 +806,111 @@ class InspectionOrderModel {
         return isAtHome ? 'Đã Lên Lịch Hẹn KTV' : 'Hub Đã Tiếp Nhận';
       case 'SHIPPING_TO_CENTER':
         return 'Đang Chuyển Về Hub';
+      case 'RECEIVED_AT_CENTER':
+      case 'ARRIVED_AT_CENTER':
+        return 'Hub Đã Nhận Hàng';
+      case 'DISPATCHING':
+      case 'ASSIGNED':
+        return 'Đã Phân Công KTV';
       case 'INSPECTING':
         return 'Đang Kiểm Định Máy';
       case 'PASSED':
         return 'Kiểm Định ĐẠT CHUẨN';
       case 'FAILED':
         return 'Kiểm Định KHÔNG ĐẠT';
+      case 'APPEALED':
+      case 'UNDER_APPEAL':
+        return 'Đang Khiếu Nại Kết Quả';
       case 'DELIVERING_TO_BUYER':
         return 'Đang Giao Tới Bạn';
+      case 'RETURNING_TO_SELLER':
+        return 'Đang Hoàn Về Người Bán';
+      case 'RETURNED_TO_SELLER':
+        return 'Đã Hoàn Về Người Bán';
+      case 'RETURN_SHIPPING_PAYMENT_PENDING':
+        return 'Chờ Thanh Toán Cước Hoàn';
+      case 'BUYER_REJECTED':
+      case 'REJECTED_BY_BUYER':
+        return 'Bạn Đã Từ Chối Mua';
+      case 'SELLER_REJECTED':
+      case 'REJECTED_BY_SELLER':
+        return 'Người Bán Từ Chối';
       case 'COMPLETED':
         return 'Hoàn Tất Đơn';
+      case 'EXPIRED':
+      case 'FINAL_PAYMENT_EXPIRED':
       case 'PAYMENT_EXPIRED':
+        return 'Hết Hạn Thanh Toán';
       case 'CANCELLED':
         return 'Đơn Đã Hủy';
       default:
         return status;
     }
+  }
+}
+
+class InspectionReturnFeeShareModel {
+  final int percent;
+  final double collected;
+  final double outstanding;
+
+  const InspectionReturnFeeShareModel({
+    required this.percent,
+    required this.collected,
+    required this.outstanding,
+  });
+
+  factory InspectionReturnFeeShareModel.fromJson(Map<String, dynamic> json) {
+    return InspectionReturnFeeShareModel(
+      percent: (json['percent'] as num?)?.toInt() ?? 0,
+      collected: (json['collected'] as num?)?.toDouble() ?? 0.0,
+      outstanding: (json['outstanding'] as num?)?.toDouble() ?? 0.0,
+    );
+  }
+}
+
+class InspectionReturnFeeModel {
+  final double? reserveFee;
+  final double? quotedFee;
+  final double? actualFee;
+  final InspectionReturnFeeShareModel buyer;
+  final InspectionReturnFeeShareModel seller;
+
+  const InspectionReturnFeeModel({
+    this.reserveFee,
+    this.quotedFee,
+    this.actualFee,
+    required this.buyer,
+    required this.seller,
+  });
+
+  bool get hasAnyAdjustment =>
+      quotedFee != null ||
+      actualFee != null ||
+      buyer.collected > 0 ||
+      buyer.outstanding > 0 ||
+      seller.collected > 0 ||
+      seller.outstanding > 0;
+
+  static InspectionReturnFeeModel? tryFromJson(dynamic raw) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final payload = map['data'] is Map
+        ? Map<String, dynamic>.from(map['data'] as Map)
+        : map;
+    final buyerRaw = payload['buyer'];
+    final sellerRaw = payload['seller'];
+    if (buyerRaw is! Map || sellerRaw is! Map) return null;
+    return InspectionReturnFeeModel(
+      reserveFee: (payload['reserveFee'] as num?)?.toDouble(),
+      quotedFee: (payload['quotedFee'] as num?)?.toDouble(),
+      actualFee: (payload['actualFee'] as num?)?.toDouble(),
+      buyer: InspectionReturnFeeShareModel.fromJson(
+        Map<String, dynamic>.from(buyerRaw),
+      ),
+      seller: InspectionReturnFeeShareModel.fromJson(
+        Map<String, dynamic>.from(sellerRaw),
+      ),
+    );
   }
 }

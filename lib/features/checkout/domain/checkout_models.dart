@@ -27,7 +27,16 @@ class DeliveryAddressModel {
     required this.address,
   });
 
+  static bool isValidPhone(String phone) {
+    final cleaned = phone.trim().replaceAll(RegExp(r'[\s\-\.\(\)]'), '');
+    if (cleaned.isEmpty) return false;
+    return RegExp(r'^(\+84|84|0)[0-9]{8,10}$').hasMatch(cleaned) ||
+        RegExp(r'^[0-9]{9,12}$').hasMatch(cleaned);
+  }
+
   bool get isValid =>
+      name.trim().isNotEmpty &&
+      isValidPhone(phone) &&
       address.trim().isNotEmpty &&
       latitude.isFinite &&
       longitude.isFinite &&
@@ -221,13 +230,18 @@ class OrderBankPaymentResponse {
 
     final total = parseNum(json['totalAmount']);
     final received = parseNum(json['receivedAmount']);
-    final remaining = parseNum(json['remainingAmount'] ?? (total - received));
+    final hasRemaining =
+        json.containsKey('remainingAmount') && json['remainingAmount'] != null;
+    final rawRemaining = hasRemaining
+        ? parseNum(json['remainingAmount'])
+        : (total - received);
+    final remaining = rawRemaining < 0 ? 0.0 : rawRemaining;
     final walletCredited = parseNum(json['walletCreditedAmount']);
 
     DateTime expAt;
     if (json['expiresAt'] != null) {
       expAt =
-          DateTime.tryParse(json['expiresAt'].toString()) ??
+          DateTime.tryParse(json['expiresAt'].toString())?.toLocal() ??
           DateTime.now().add(const Duration(minutes: 15));
     } else {
       expAt = DateTime.now().add(const Duration(minutes: 15));
@@ -235,7 +249,7 @@ class OrderBankPaymentResponse {
 
     DateTime? pAt;
     if (json['paidAt'] != null) {
-      pAt = DateTime.tryParse(json['paidAt'].toString());
+      pAt = DateTime.tryParse(json['paidAt'].toString())?.toLocal();
     }
 
     return OrderBankPaymentResponse(
@@ -245,7 +259,7 @@ class OrderBankPaymentResponse {
       escrowStatus: json['escrowStatus']?.toString(),
       totalAmount: total,
       receivedAmount: received,
-      remainingAmount: remaining > 0 ? remaining : total,
+      remainingAmount: remaining,
       walletCreditedAmount: walletCredited,
       transferContent: (json['transferContent'] ?? '').toString(),
       bankAccountName: (json['bankAccountName'] ?? 'CONG TY SECONDLIFE')
@@ -258,11 +272,16 @@ class OrderBankPaymentResponse {
   }
 
   /// Đường dẫn mã VietQR tự động theo cấu hình SePay
-  String get qrCodeUrl {
+  String get sepayQrUrl {
     final amountInt = (remainingAmount > 0 ? remainingAmount : totalAmount)
         .toInt();
-    return 'https://qr.sepay.vn/img?acc=$bankAccountNumber&bank=$bankName&amount=$amountInt&des=$transferContent';
+    final acc = Uri.encodeComponent(bankAccountNumber.trim());
+    final bank = Uri.encodeComponent(bankName.trim());
+    final des = Uri.encodeComponent(transferContent.trim());
+    return 'https://qr.sepay.vn/img?acc=$acc&bank=$bank&amount=$amountInt&des=$des';
   }
+
+  String get qrCodeUrl => sepayQrUrl;
 
   bool get isPaid =>
       status.toUpperCase() == 'PAID' ||

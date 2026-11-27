@@ -1,7 +1,28 @@
+const String kOfficialBankWarningText =
+    'Vui lòng kiểm tra kỹ tên ngân hàng, số tài khoản và tên chủ tài khoản trước khi xác nhận. SecondLife sẽ thực hiện chuyển khoản theo thông tin bạn cung cấp. Nếu thông tin không chính xác, tiền có thể được chuyển nhầm hoặc khó thu hồi. Bạn chịu trách nhiệm về tính chính xác của thông tin đã xác nhận theo các điều khoản và quy định áp dụng.';
+
+const String kWithdrawalProcessingNotice =
+    'Yêu cầu rút tiền của bạn sẽ được nhân viên kiểm tra và xử lý dự kiến trong vòng 1–3 ngày làm việc.';
+
+const String kWithdrawalSubmittedNotice =
+    'Yêu cầu rút tiền của bạn đã được gửi thành công và đang chờ nhân viên tiếp nhận.';
+
+const Map<String, String> kWithdrawalDisputeTypes = {
+  'NOT_RECEIVED': 'Chưa nhận được tiền',
+  'SHORT_AMOUNT': 'Nhận thiếu tiền',
+  'WRONG_AMOUNT': 'Nhận sai số tiền',
+  'WRONG_ACCOUNT': 'Tiền được chuyển vào tài khoản khác',
+  'INCORRECT_TRANSACTION_INFO': 'Thông tin giao dịch không chính xác',
+  'INVALID_EVIDENCE': 'Minh chứng chuyển khoản không hợp lệ',
+  'OTHER': 'Vấn đề khác',
+};
+
 enum WalletTransactionType {
   orderPayout('ORDER_PAYOUT', 'Nhận tiền bán hàng', true),
   withdrawal('WITHDRAWAL', 'Rút tiền về ngân hàng', false),
   commissionFee('COMMISSION_FEE', 'Phí hoa hồng dịch vụ', false),
+  returnShippingFee('RETURN_SHIPPING_FEE', 'Phí vận chuyển hoàn hàng', false),
+  shippingReimburse('SHIPPING_REIMBURSE', 'Hoàn cước vận chuyển', true),
   refund('REFUND', 'Hoàn tiền giao dịch', true),
   deposit('DEPOSIT', 'Nạp tiền vào ví', true),
   payment('PAYMENT', 'Thanh toán dịch vụ', false),
@@ -16,11 +37,17 @@ enum WalletTransactionType {
   static WalletTransactionType fromCode(String? code) {
     switch (code?.toUpperCase()) {
       case 'ORDER_PAYOUT':
+      case 'EARNING':
         return WalletTransactionType.orderPayout;
       case 'WITHDRAWAL':
+      case 'WITHDRAW':
         return WalletTransactionType.withdrawal;
       case 'COMMISSION_FEE':
         return WalletTransactionType.commissionFee;
+      case 'RETURN_SHIPPING_FEE':
+        return WalletTransactionType.returnShippingFee;
+      case 'SHIPPING_REIMBURSE':
+        return WalletTransactionType.shippingReimburse;
       case 'REFUND':
         return WalletTransactionType.refund;
       case 'DEPOSIT':
@@ -37,15 +64,15 @@ enum WalletTransactionType {
 enum WithdrawalStatus {
   pendingReview('PENDING', 'Chờ tiếp nhận'),
   processing('PROCESSING', 'Đang xử lý'),
-  awaitingReview('TRANSFERRED_AWAITING_REVIEW', 'Đã chuyển khoản - chờ đối soát'),
-  disputed('DISPUTED', 'Đang xem xét báo cáo'),
-  disputeResolved('DISPUTE_RESOLVED', 'Đã xử lý báo cáo'),
+  awaitingReview('TRANSFERRED_AWAITING_REVIEW', 'Đã chuyển khoản - Chờ đối soát'),
+  disputed('DISPUTED', 'Có báo cáo lỗi'),
+  disputeProcessing('DISPUTE_PROCESSING', 'Đang xử lý khiếu nại'),
+  disputeResolved('DISPUTE_RESOLVED', 'Đã xử lý khiếu nại'),
   completed('COMPLETED', 'Hoàn tất'),
-  transferFailed('TRANSFER_FAILED', 'Chuyển khoản lỗi'),
+  transferFailed('TRANSFER_FAILED', 'Chuyển khoản thất bại'),
   cancelled('CANCELLED', 'Đã hủy'),
   approved('APPROVED', 'Đã chuyển tiền'),
-  rejected('REJECTED', 'Bị từ chối'),
-  ;
+  rejected('REJECTED', 'Bị từ chối');
 
   final String code;
   final String label;
@@ -56,12 +83,20 @@ enum WithdrawalStatus {
     switch (code?.toUpperCase()) {
       case 'APPROVED':
         return WithdrawalStatus.approved;
-      case 'PROCESSING': return WithdrawalStatus.processing;
-      case 'TRANSFERRED_AWAITING_REVIEW': return WithdrawalStatus.awaitingReview;
-      case 'DISPUTED': return WithdrawalStatus.disputed;
-      case 'DISPUTE_RESOLVED': return WithdrawalStatus.disputeResolved;
-      case 'COMPLETED': return WithdrawalStatus.completed;
-      case 'TRANSFER_FAILED': return WithdrawalStatus.transferFailed;
+      case 'PROCESSING':
+        return WithdrawalStatus.processing;
+      case 'TRANSFERRED_AWAITING_REVIEW':
+        return WithdrawalStatus.awaitingReview;
+      case 'DISPUTED':
+        return WithdrawalStatus.disputed;
+      case 'DISPUTE_PROCESSING':
+        return WithdrawalStatus.disputeProcessing;
+      case 'DISPUTE_RESOLVED':
+        return WithdrawalStatus.disputeResolved;
+      case 'COMPLETED':
+        return WithdrawalStatus.completed;
+      case 'TRANSFER_FAILED':
+        return WithdrawalStatus.transferFailed;
       case 'REJECTED':
         return WithdrawalStatus.rejected;
       case 'CANCELLED':
@@ -84,6 +119,30 @@ class SupportedBank {
     required this.shortName,
     required this.name,
   });
+
+  /// Canonical bankCode matching `[A-Za-z0-9]{2,20}` used across both
+  /// `POST /api/v1/me/bank-accounts` and `POST /api/v1/wallets/withdrawals`.
+  String get apiBankCode => code == 'MANUAL' ? 'MANUAL' : name;
+
+  static SupportedBank? findMatch(String? bankCode, [String? bankName]) {
+    final c = (bankCode ?? '').trim().toLowerCase();
+    final n = (bankName ?? '').trim().toLowerCase();
+    for (final b in list) {
+      if (b.code.toLowerCase() == c ||
+          b.name.toLowerCase() == c ||
+          b.shortName.toLowerCase() == c) {
+        return b;
+      }
+    }
+    if (n.isNotEmpty) {
+      for (final b in list) {
+        if (b.shortName.toLowerCase() == n || b.name.toLowerCase() == n) {
+          return b;
+        }
+      }
+    }
+    return null;
+  }
 
   static const List<SupportedBank> list = [
     SupportedBank(code: '970415', shortName: 'VietinBank', name: 'ICB'),
@@ -138,6 +197,111 @@ class SupportedBank {
   ];
 }
 
+class SavedBankAccountModel {
+  final String id;
+  final String bankCode;
+  final String bankName;
+  final String accountNumber;
+  final String accountHolderName;
+  final bool isPrimary;
+
+  const SavedBankAccountModel({
+    required this.id,
+    required this.bankCode,
+    required this.bankName,
+    required this.accountNumber,
+    required this.accountHolderName,
+    this.isPrimary = false,
+  });
+
+  factory SavedBankAccountModel.fromJson(Map<String, dynamic> json) {
+    return SavedBankAccountModel(
+      id: json['id']?.toString() ?? '',
+      bankCode: json['bankCode']?.toString() ?? '',
+      bankName: json['bankName']?.toString() ?? '',
+      accountNumber: json['accountNumber']?.toString() ?? '',
+      accountHolderName: json['accountHolderName']?.toString() ?? '',
+      isPrimary: json['isPrimary'] == true,
+    );
+  }
+}
+
+class BankAccountHistoryModel {
+  final String id;
+  final String action;
+  final String? previousBankCode;
+  final String? previousBankName;
+  final String? previousAccountNumber;
+  final String? previousAccountHolderName;
+  final String? bankCode;
+  final String? bankName;
+  final String? accountNumber;
+  final String? accountHolderName;
+  final DateTime createdAt;
+
+  const BankAccountHistoryModel({
+    required this.id,
+    required this.action,
+    this.previousBankCode,
+    this.previousBankName,
+    this.previousAccountNumber,
+    this.previousAccountHolderName,
+    this.bankCode,
+    this.bankName,
+    this.accountNumber,
+    this.accountHolderName,
+    required this.createdAt,
+  });
+
+  factory BankAccountHistoryModel.fromJson(Map<String, dynamic> json) {
+    return BankAccountHistoryModel(
+      id: json['id']?.toString() ?? '',
+      action: json['action']?.toString() ?? '',
+      previousBankCode: json['previousBankCode']?.toString(),
+      previousBankName: json['previousBankName']?.toString(),
+      previousAccountNumber: json['previousAccountNumber']?.toString(),
+      previousAccountHolderName: json['previousAccountHolderName']?.toString(),
+      bankCode: json['bankCode']?.toString(),
+      bankName: json['bankName']?.toString(),
+      accountNumber: json['accountNumber']?.toString(),
+      accountHolderName: json['accountHolderName']?.toString(),
+      createdAt: json['createdAt'] != null
+          ? (DateTime.tryParse(json['createdAt'].toString())?.toLocal() ??
+                DateTime.now())
+          : DateTime.now(),
+    );
+  }
+}
+
+class WithdrawalStatusHistoryModel {
+  final String? oldStatus;
+  final String newStatus;
+  final String action;
+  final String? reason;
+  final DateTime createdAt;
+
+  const WithdrawalStatusHistoryModel({
+    this.oldStatus,
+    required this.newStatus,
+    required this.action,
+    this.reason,
+    required this.createdAt,
+  });
+
+  factory WithdrawalStatusHistoryModel.fromJson(Map<String, dynamic> json) {
+    return WithdrawalStatusHistoryModel(
+      oldStatus: json['oldStatus']?.toString(),
+      newStatus: json['newStatus']?.toString() ?? '',
+      action: json['action']?.toString() ?? '',
+      reason: json['reason']?.toString(),
+      createdAt: json['createdAt'] != null
+          ? (DateTime.tryParse(json['createdAt'].toString())?.toLocal() ??
+                DateTime.now())
+          : DateTime.now(),
+    );
+  }
+}
+
 class SellerWalletModel {
   final String id;
   final String userId;
@@ -155,15 +319,21 @@ class SellerWalletModel {
     required this.updatedAt,
   });
 
+  double get totalBalance => balance + pendingBalance;
+
   factory SellerWalletModel.fromJson(Map<String, dynamic> json) {
     return SellerWalletModel(
       id: json['id']?.toString() ?? '',
       userId: json['userId']?.toString() ?? '',
       balance: (json['balance'] as num?)?.toDouble() ?? 0.0,
-      pendingBalance: (json['reservedBalance'] as num?)?.toDouble() ?? (json['pendingBalance'] as num?)?.toDouble() ?? 0.0,
+      pendingBalance:
+          (json['reservedBalance'] as num?)?.toDouble() ??
+          (json['pendingBalance'] as num?)?.toDouble() ??
+          0.0,
       totalWithdrawn: (json['totalWithdrawn'] as num?)?.toDouble() ?? 0.0,
       updatedAt: json['updatedAt'] != null
-          ? DateTime.tryParse(json['updatedAt'].toString()) ?? DateTime.now()
+          ? (DateTime.tryParse(json['updatedAt'].toString())?.toLocal() ??
+                DateTime.now())
           : DateTime.now(),
     );
   }
@@ -173,6 +343,7 @@ class WalletTransactionModel {
   final String id;
   final double amount;
   final WalletTransactionType type;
+  final String? direction;
   final String description;
   final String? referenceId;
   final double? balanceAfter;
@@ -182,22 +353,42 @@ class WalletTransactionModel {
     required this.id,
     required this.amount,
     required this.type,
+    this.direction,
     required this.description,
     this.referenceId,
     this.balanceAfter,
     required this.createdAt,
   });
 
+  bool get isCreditTransaction {
+    final normalizedDir = direction?.toUpperCase().trim();
+    if (normalizedDir == 'CREDIT') return true;
+    if (normalizedDir == 'DEBIT') return false;
+    if (amount < 0) return false;
+    if (type == WalletTransactionType.adjustment) {
+      return amount >= 0;
+    }
+    return type.isCredit;
+  }
+
   factory WalletTransactionModel.fromJson(Map<String, dynamic> json) {
+    double? parseNullableDouble(dynamic raw) {
+      if (raw is num) return raw.toDouble();
+      if (raw is String) return double.tryParse(raw.trim());
+      return null;
+    }
+
     return WalletTransactionModel(
       id: json['id']?.toString() ?? '',
-      amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
+      amount: parseNullableDouble(json['amount']) ?? 0.0,
       type: WalletTransactionType.fromCode(json['type']?.toString()),
-      description: json['description'] ?? 'Biến động số dư',
+      direction: json['direction']?.toString().toUpperCase(),
+      description: (json['description'] ?? 'Biến động số dư').toString(),
       referenceId: json['referenceId']?.toString(),
-      balanceAfter: (json['balanceAfter'] as num?)?.toDouble(),
+      balanceAfter: parseNullableDouble(json['balanceAfter']),
       createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
+          ? (DateTime.tryParse(json['createdAt'].toString())?.toLocal() ??
+                DateTime.now())
           : DateTime.now(),
     );
   }
@@ -214,9 +405,15 @@ class WalletWithdrawalModel {
   final String? adminNote;
   final DateTime createdAt;
   final DateTime? processedAt;
+  final DateTime? acceptedAt;
+  final DateTime? transferredAt;
+  final DateTime? completedAt;
   final String? requestCode;
   final DateTime? disputeDeadline;
   final String? evidenceUrl;
+  final String? disputeType;
+  final String? disputeDescription;
+  final String? disputeResolution;
 
   const WalletWithdrawalModel({
     required this.id,
@@ -229,12 +426,28 @@ class WalletWithdrawalModel {
     this.adminNote,
     required this.createdAt,
     this.processedAt,
+    this.acceptedAt,
+    this.transferredAt,
+    this.completedAt,
     this.requestCode,
     this.disputeDeadline,
     this.evidenceUrl,
+    this.disputeType,
+    this.disputeDescription,
+    this.disputeResolution,
   });
 
+  bool get isWithin48hReview =>
+      status == WithdrawalStatus.awaitingReview &&
+      disputeDeadline != null &&
+      DateTime.now().isBefore(disputeDeadline!);
+
   factory WalletWithdrawalModel.fromJson(Map<String, dynamic> json) {
+    DateTime? tryLocal(dynamic raw) {
+      if (raw == null) return null;
+      return DateTime.tryParse(raw.toString())?.toLocal();
+    }
+
     return WalletWithdrawalModel(
       id: json['id']?.toString() ?? '',
       amount: (json['amount'] as num?)?.toDouble() ?? 0.0,
@@ -244,15 +457,17 @@ class WalletWithdrawalModel {
       accountHolderName: json['accountHolderName']?.toString() ?? '',
       status: WithdrawalStatus.fromCode(json['status']?.toString()),
       adminNote: json['adminNote']?.toString(),
-      createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
-          : DateTime.now(),
-      processedAt: json['processedAt'] != null
-          ? DateTime.tryParse(json['processedAt'].toString())
-          : null,
+      createdAt: tryLocal(json['createdAt']) ?? DateTime.now(),
+      processedAt: tryLocal(json['processedAt'] ?? json['reviewedAt']),
+      acceptedAt: tryLocal(json['acceptedAt']),
+      transferredAt: tryLocal(json['transferredAt']),
+      completedAt: tryLocal(json['completedAt']),
       requestCode: json['requestCode']?.toString(),
-      disputeDeadline: json['disputeDeadline'] != null ? DateTime.tryParse(json['disputeDeadline'].toString()) : null,
+      disputeDeadline: tryLocal(json['disputeDeadline']),
       evidenceUrl: json['evidenceUrl']?.toString(),
+      disputeType: json['disputeType']?.toString(),
+      disputeDescription: json['disputeDescription']?.toString(),
+      disputeResolution: json['disputeResolution']?.toString(),
     );
   }
 }

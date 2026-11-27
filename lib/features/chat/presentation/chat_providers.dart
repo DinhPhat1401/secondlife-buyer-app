@@ -88,17 +88,23 @@ final chatMessagesNotifierProvider =
 class ChatMessagesNotifier extends Notifier<ChatMessagesState> {
   @override
   ChatMessagesState build() {
+    ref.onDispose(() => _readGeneration++);
     return const ChatMessagesState();
   }
 
   ChatRepository get _repository => ref.read(chatRepositoryProvider);
 
+  int _readGeneration = 0;
+
   Future<void> fetchMessages(String roomId) async {
+    final generation = ++_readGeneration;
     state = state.copyWith(isLoading: true, errorMessage: null, currentRoomId: roomId);
     try {
       final messages = await _repository.getMessages(roomId);
+      if (!ref.mounted || generation != _readGeneration) return;
       state = state.copyWith(isLoading: false, messages: messages);
     } catch (e) {
+      if (!ref.mounted || generation != _readGeneration) return;
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
     }
   }

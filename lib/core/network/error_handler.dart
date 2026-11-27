@@ -40,8 +40,10 @@ class AppException implements Exception {
 
       if (response.data is Map<String, dynamic>) {
         final data = response.data as Map<String, dynamic>;
-        message = data['message'] ?? data['error'];
-        errorCode = data['errorCode'] ?? data['code'];
+        final rawMsg = data['message'] ?? data['error'];
+        final rawCode = data['errorCode'] ?? data['code'];
+        message = rawMsg?.toString();
+        errorCode = rawCode?.toString();
 
         if (data['errors'] is List && (data['errors'] as List).isNotEmpty) {
           final errorList = (data['errors'] as List).map((e) {
@@ -87,8 +89,41 @@ class AppException implements Exception {
 
       if (statusCode == 403) {
         return AppException(
-          message: 'Bạn không có quyền thực hiện thao tác này.',
+          message: (message != null && message.trim().isNotEmpty)
+              ? message
+              : 'Bạn không có quyền thực hiện thao tác này.',
           statusCode: 403,
+          errorCode: errorCode,
+        );
+      }
+
+      if (statusCode == 413) {
+        return AppException(
+          message: (message != null && message.trim().isNotEmpty)
+              ? message
+              : 'Dung lượng tệp tải lên vượt quá giới hạn cho phép.',
+          statusCode: 413,
+          errorCode: errorCode ?? 'PAYLOAD_TOO_LARGE',
+        );
+      }
+
+      if (statusCode == 422) {
+        return AppException(
+          message: (message != null && message.trim().isNotEmpty)
+              ? message
+              : 'Dữ liệu gửi lên không hợp lệ hoặc không có phương tiện vận chuyển phù hợp.',
+          statusCode: 422,
+          errorCode: errorCode,
+        );
+      }
+
+      if (statusCode == 503) {
+        return AppException(
+          message: (message != null && message.trim().isNotEmpty)
+              ? message
+              : 'Hệ thống đang tạm bận. Vui lòng thử lại sau ít giây.',
+          statusCode: 503,
+          errorCode: errorCode ?? 'SERVICE_UNAVAILABLE',
         );
       }
 

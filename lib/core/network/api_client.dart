@@ -63,7 +63,15 @@ class ApiClient {
           if (refreshToken != null && refreshToken.isNotEmpty) {
             try {
               // Create independent Dio to avoid interceptor deadlock
-              final refreshDio = Dio(BaseOptions(baseUrl: AppConfig.baseUrl));
+              final refreshDio = Dio(
+                BaseOptions(
+                  baseUrl: AppConfig.baseUrl,
+                  connectTimeout: AppConfig.connectTimeout,
+                  receiveTimeout: AppConfig.receiveTimeout,
+                  sendTimeout: AppConfig.connectTimeout,
+                  headers: {'ngrok-skip-browser-warning': 'true'},
+                ),
+              );
               final refreshResponse = await refreshDio.post(
                 ApiEndpoints.refresh,
                 data: {'refreshToken': refreshToken},
@@ -96,10 +104,17 @@ class ApiClient {
               );
               final clonedResponse = await dio.fetch(newOptions);
               return handler.resolve(clonedResponse);
+            } on DioException catch (refreshError) {
+              // A temporary outage must not erase the persisted session.
+              if (refreshError.response?.statusCode == 400 ||
+                  refreshError.response?.statusCode == 401 ||
+                  refreshError.response?.statusCode == 403) {
+                await storage.clearAuth();
+                _sessionExpiredController.add(null);
+              }
+              return handler.next(refreshError);
             } catch (_) {
-              // Refresh token failed or expired
-              await storage.clearAuth();
-              _sessionExpiredController.add(null);
+              return handler.next(error);
             }
           } else {
             await storage.clearAuth();

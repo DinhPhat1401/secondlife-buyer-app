@@ -133,6 +133,8 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
       {'label': 'Tất cả', 'value': 'ALL'},
       {'label': 'Chờ phản hồi', 'value': 'PENDING'},
       {'label': 'Đã đồng ý', 'value': 'ACCEPTED'},
+      {'label': 'Hoàn tất', 'value': 'COMPLETED'},
+      {'label': 'Hết hạn', 'value': 'EXPIRED'},
       {'label': 'Đã từ chối', 'value': 'REJECTED'},
       {'label': 'Đã hủy', 'value': 'CANCELLED'},
     ];
@@ -292,8 +294,39 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
             ],
           ),
 
+          // Expiry time info
+          if (n.expiredAtLocal != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  Icons.schedule_outlined,
+                  size: 14,
+                  color: n.isEffectivelyExpired
+                      ? AppColors.error
+                      : AppColors.textMuted,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  n.isEffectivelyExpired
+                      ? 'Đã hết hạn lúc: ${DateFormat('dd/MM/yyyy HH:mm').format(n.expiredAtLocal!)}'
+                      : 'Hiệu lực đến: ${DateFormat('dd/MM/yyyy HH:mm').format(n.expiredAtLocal!)}',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: n.isEffectivelyExpired
+                        ? AppColors.error
+                        : AppColors.textSecondary,
+                    fontWeight: n.isEffectivelyExpired
+                        ? FontWeight.w600
+                        : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
+          ],
+
           // Status & Actions
-          if (n.isPending) ...[
+          if (n.isPending && !n.isEffectivelyExpired) ...[
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(10),
@@ -346,7 +379,7 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
                 ),
               ],
             ),
-          ] else if (n.isAccepted) ...[
+          ] else if (n.isAccepted && !n.isEffectivelyExpired) ...[
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.all(10),
@@ -399,6 +432,70 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
                   ),
                 ),
               ],
+            ),
+          ] else if (n.isCompleted) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF0FDFA),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFF99F6E4)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.verified_rounded, color: Color(0xFF0F766E), size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Bạn đã hoàn tất đặt mua sản phẩm theo mức giá thương lượng này.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF0F766E), fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+                icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                label: const Text('Xem đơn mua', style: TextStyle(fontSize: 13)),
+                onPressed: () => context.go('/orders'),
+              ),
+            ),
+          ] else if (n.isEffectivelyExpired) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF3F4F6),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFD1D5DB)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.timer_off_outlined, color: Color(0xFF4B5563), size: 18),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Đề xuất trả giá này đã hết hạn hiệu lực. Bạn có thể xem lại sản phẩm hoặc gửi đề xuất mới.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+                icon: const Icon(Icons.visibility_outlined, size: 16),
+                label: const Text('Xem sản phẩm', style: TextStyle(fontSize: 13)),
+                onPressed: () => context.push('/products/${n.postId}'),
+              ),
             ),
           ] else if (n.isRejected) ...[
             const SizedBox(height: 14),
@@ -488,6 +585,8 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
         return SlBadge.error('Đã từ chối');
       case 'CANCELLED':
         return SlBadge.neutral('Đã hủy');
+      case 'COMPLETED':
+        return SlBadge.success('Hoàn tất');
       case 'EXPIRED':
         return SlBadge.neutral('Hết hạn');
       default:

@@ -96,7 +96,6 @@ class ApiEndpoints {
   static const String geocodeAddress = '/api/v1/shipping/geocode';
   static const String reverseGeocode = '/api/v1/shipping/reverse-geocode';
   static const String shippingPickupAddress = '/api/v1/shipping/pickup-address';
-  static const String shippingDeliveryAddress = '/api/v1/shipping/delivery-address';
   static const String buyerDeliveryAddresses = '/api/v1/shipping/delivery-addresses';
   static const String shippingCities = '/api/v1/shipping/cities';
   static const String shippingQuotes = '/api/v1/shipping/quotes';
@@ -157,6 +156,10 @@ class ApiEndpoints {
       '/api/v1/inspection/orders/$orderId/confirm-purchase';
   static String inspectionRejectPurchase(String orderId) =>
       '/api/v1/inspection/orders/$orderId/reject-purchase';
+  static String inspectionReturnFee(String orderId) =>
+      '/api/v1/inspection/orders/$orderId/return-fee';
+  static String inspectionPayReturnFee(String orderId) =>
+      '/api/v1/inspection/orders/$orderId/return-fee/pay';
   static String inspectionSchedule(String orderId) =>
       '/api/v1/inspector/orders/$orderId/schedule';
   static String inspectionStart(String orderId) =>
@@ -170,7 +173,15 @@ class ApiEndpoints {
   static const String walletTransactions = '/api/v1/wallets/me/transactions';
   static const String walletDepositRequest = '/api/v1/wallets/deposit-request';
   static const String walletWithdrawals = '/api/v1/wallets/withdrawals';
-  static const String walletWithdrawalBankConfirmation = '/api/v1/wallets/withdrawal-bank-confirmation';
+  static String walletWithdrawalDetail(String id) =>
+      '/api/v1/wallets/withdrawals/$id';
+  static String walletWithdrawalHistory(String id) =>
+      '/api/v1/wallets/withdrawals/$id/history';
+  static const String walletWithdrawalBankConfirmation =
+      '/api/v1/wallets/withdrawal-bank-confirmation';
+  static const String meBankAccounts = '/api/v1/me/bank-accounts';
+  static const String meBankAccountHistory = '/api/v1/me/bank-accounts/history';
+  static String meBankAccountById(String id) => '/api/v1/me/bank-accounts/$id';
 
   // Notifications
   static const String notifications = '/api/v1/notifications';
@@ -194,5 +205,5 @@ class ApiEndpoints {
       '/api/v1/reports/listings/$postId';
   static const String reportEvidence = '/api/v1/reports/evidence';
   static String reportSubmissions(String reportId) =>
-      '/api/v1/reports/$reportId/submissions';
+      '/api/v1/reports/$reportId/responses';
 }

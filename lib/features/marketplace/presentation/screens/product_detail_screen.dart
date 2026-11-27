@@ -1,10 +1,12 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/address_formatter.dart';
+import '../../../auth/presentation/auth_providers.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
 import '../../../reviews/presentation/order_review_providers.dart';
 import '../../../reviews/presentation/widgets/seller_reviews_sheet.dart';
@@ -38,9 +40,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.share_outlined),
+            tooltip: 'Chia sẻ liên kết sản phẩm',
             onPressed: () {
+              final shareUrl = 'https://secondlife.vn/products/${widget.postId}';
+              Clipboard.setData(ClipboardData(text: shareUrl));
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Đã sao chép liên kết sản phẩm')),
+                SnackBar(
+                  content: Text('Đã sao chép liên kết sản phẩm: $shareUrl'),
+                ),
               );
             },
           ),
@@ -74,7 +81,34 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     );
   }
 
+  String _listingStatusLabel(String status) {
+    switch (status.toUpperCase()) {
+      case 'SOLD':
+        return 'Đã bán';
+      case 'RESERVED':
+      case 'PENDING':
+      case 'PENDING_ORDER':
+        return 'Đang được giữ hàng';
+      case 'HIDDEN':
+      case 'ARCHIVED':
+      case 'DELETED':
+        return 'Tin đã ẩn';
+      default:
+        return 'Không còn mở bán';
+    }
+  }
+
   Widget _buildContent(BuildContext context, MarketplaceProductModel product) {
+    final authState = ref.watch(authNotifierProvider);
+    final isAuthenticated = authState.isAuthenticated;
+    final currentUser = authState.user;
+    final isOwnListing =
+        currentUser != null &&
+        currentUser.id.isNotEmpty &&
+        currentUser.id == product.sellerId;
+    final isListingActive = product.status.toUpperCase() == 'ACTIVE';
+    final canTransact = isListingActive && !isOwnListing;
+
     final validImages = product.imageUrls
         .where((u) => u.trim().isNotEmpty)
         .toList();
@@ -157,9 +191,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             product.formattedPrice,
@@ -169,6 +204,46 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                               color: AppColors.primary,
                             ),
                           ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFF1F5F9),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: const Color(0xFFCBD5E1),
+                              ),
+                            ),
+                            child: Text(
+                              product.conditionLabel,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF334155),
+                              ),
+                            ),
+                          ),
+                          if (!isListingActive)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFEE2E2),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                _listingStatusLabel(product.status),
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFFB91C1C),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 10),
@@ -424,29 +499,34 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                           ],
                         ),
                       ),
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          side: const BorderSide(color: AppColors.primary),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
+                      if (!isOwnListing)
+                        OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: AppColors.primary),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
                           ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
+                          onPressed: () {
+                            if (!isAuthenticated) {
+                              context.push('/login');
+                              return;
+                            }
+                            // Navigate to Chat
+                            context.push('/chat?postId=${product.id}');
+                          },
+                          child: const Text(
+                            'Chat ngay',
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontSize: 12,
+                            ),
                           ),
                         ),
-                        onPressed: () {
-                          // Navigate to Chat
-                          context.push('/chat?postId=${product.id}');
-                        },
-                        child: const Text(
-                          'Chat ngay',
-                          style: TextStyle(
-                            color: AppColors.primary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -568,88 +648,124 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           ),
           child: SafeArea(
             top: false,
-            child: Row(
-              children: [
-                // Chat button
-                IconButton(
-                  style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFFF3F4F6),
-                    shape: RoundedRectangleBorder(
+            child: !canTransact
+                ? Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFCBD5E1)),
                     ),
-                  ),
-                  icon: const Icon(
-                    Icons.chat_bubble_outline_rounded,
-                    color: AppColors.primary,
-                  ),
-                  onPressed: () {
-                    context.push('/chat?postId=${product.id}');
-                  },
-                ),
-                const SizedBox(width: 8),
-
-                // Make Offer button
-                Expanded(
-                  flex: 2,
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(
-                        color: AppColors.primary,
-                        width: 1.5,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                    child: Text(
+                      isOwnListing
+                          ? 'Đây là sản phẩm do chính bạn đăng bán. Bạn không thể tự mua hoặc trả giá.'
+                          : 'Sản phẩm hiện ${_listingStatusLabel(product.status).toLowerCase()} và không thể đặt mua.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF475569),
                       ),
                     ),
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (_) => MakeOfferDialog(
-                          postId: product.id,
-                          productTitle: product.title,
-                          originalPrice: product.price,
+                  )
+                : Row(
+                    children: [
+                      // Chat button
+                      IconButton(
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFF3F4F6),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
                         ),
-                      );
-                    },
-                    child: const Text(
-                      'Trả Giá',
-                      style: TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                        icon: const Icon(
+                          Icons.chat_bubble_outline_rounded,
+                          color: AppColors.primary,
+                        ),
+                        onPressed: () {
+                          if (!isAuthenticated) {
+                            context.push('/login');
+                            return;
+                          }
+                          context.push('/chat?postId=${product.id}');
+                        },
                       ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
+                      const SizedBox(width: 8),
 
-                // Buy Now button
-                Expanded(
-                  flex: 3,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                      // Make Offer button
+                      Expanded(
+                        flex: 2,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            side: const BorderSide(
+                              color: AppColors.primary,
+                              width: 1.5,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () {
+                            if (!isAuthenticated) {
+                              context.push('/login');
+                              return;
+                            }
+                            showDialog(
+                              context: context,
+                              builder: (_) => MakeOfferDialog(
+                                postId: product.id,
+                                productTitle: product.title,
+                                originalPrice: product.price,
+                              ),
+                            );
+                          },
+                          child: const Text(
+                            'Trả Giá',
+                            style: TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    onPressed: () {
-                      context.push('/checkout?postId=${product.id}');
-                    },
-                    child: const Text(
-                      'Mua Ngay',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                      const SizedBox(width: 8),
+
+                      // Buy Now button
+                      Expanded(
+                        flex: 3,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () {
+                            if (!isAuthenticated) {
+                              context.push('/login');
+                              return;
+                            }
+                            context.push('/checkout?postId=${product.id}');
+                          },
+                          child: const Text(
+                            'Mua Ngay',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         ),
       ],

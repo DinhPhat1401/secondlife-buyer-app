@@ -9,6 +9,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  secondlife_realtime:
+    path: ../Shared/secondlife_realtime
   secondlife_responsive:
     path: ../Shared/secondlife_responsive
   cupertino_icons: ^1.0.8

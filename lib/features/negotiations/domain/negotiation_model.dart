@@ -36,6 +36,21 @@ class NegotiationModel {
   bool get isCompleted => status.toUpperCase() == 'COMPLETED';
   bool get isExpired => status.toUpperCase() == 'EXPIRED';
 
+  DateTime? get expiredAtLocal {
+    if (expiredAt == null || expiredAt!.trim().isEmpty) return null;
+    return DateTime.tryParse(expiredAt!.trim())?.toLocal();
+  }
+
+  bool get isEffectivelyExpired =>
+      isExpired ||
+      (expiredAtLocal != null && DateTime.now().isAfter(expiredAtLocal!));
+
+  static double? _parseDouble(dynamic raw) {
+    if (raw is num) return raw.toDouble();
+    if (raw is String) return double.tryParse(raw.trim());
+    return null;
+  }
+
   double? get discountPercentage {
     if (originalPrice != null && originalPrice! > 0) {
       final diff = originalPrice! - offeredPrice;
@@ -61,8 +76,8 @@ class NegotiationModel {
           json['seller']?['fullName']?.toString() ??
           json['seller']?['name']?.toString() ??
           '',
-      offeredPrice: (json['offeredPrice'] as num?)?.toDouble() ?? 0.0,
-      originalPrice: (json['originalPrice'] ?? json['postPrice'] as num?)?.toDouble(),
+      offeredPrice: _parseDouble(json['offeredPrice']) ?? 0.0,
+      originalPrice: _parseDouble(json['originalPrice'] ?? json['postPrice']),
       status: json['status']?.toString().toUpperCase() ?? 'PENDING',
       createdAt: json['createdAt']?.toString(),
       expiredAt: json['expiredAt']?.toString(),

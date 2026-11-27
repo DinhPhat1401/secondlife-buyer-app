@@ -13,6 +13,7 @@ import '../../../negotiations/presentation/negotiation_providers.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
 import '../../../inspection/domain/inspection_models.dart';
 import '../../../inspection/presentation/inspection_providers.dart';
+import '../../../marketplace/presentation/marketplace_providers.dart';
 import '../widgets/inspection_proposal_composer_dialog.dart';
 
 class ChatConversationScreen extends ConsumerStatefulWidget {
@@ -38,6 +39,7 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
   bool _didOpenInspectionDraft = false;
   bool _inspectionDraftSubmitted = false;
   InspectionProposalDraft? _inspectionDraft;
+  int _lastDisplayedMessageCount = 0;
 
   final NumberFormat _currencyFormatter =
       NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
@@ -98,6 +100,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       'method': order.orderType.code,
       'feeSplit': order.feePayer.code,
       'feePayer': order.feePayer.code,
+      if (order.buyerFeePercent != null)
+        'buyerFeePercent': order.buyerFeePercent,
       'buyerFeeShare': order.buyerFeeShare,
       'sellerFeeShare': order.sellerFeeShare,
       'estimatedFeeVnd': estimatedFee,
@@ -110,12 +114,10 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       widget.roomId,
       'SYSTEM: ${jsonEncode(systemPayload)}',
     );
-    final summary = 'Mình đề xuất kiểm định ${order.orderType == InspectionOrderType.atHome ? 'tại nhà người bán' : 'tại Hub'} với tổng phí dự kiến ${_currencyFormatter.format(estimatedFee)}; phương án chia phí: ${order.feePayer.label}. Mình chưa thanh toán, nhờ bạn xem và phản hồi giúp nhé.';
-    final summarySent = await messages.sendMessage(widget.roomId, summary);
     if (mounted) {
-      if (!systemSent || !summarySent) {
+      if (!systemSent) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đề xuất đã tạo nhưng chưa gửi đủ nội dung vào chat. Vui lòng tải lại tin nhắn.')),
+          const SnackBar(content: Text('Đề xuất đã tạo nhưng chưa gửi được vào chat. Vui lòng tải lại tin nhắn.')),
         );
         messages.fetchMessages(widget.roomId);
       } else {
@@ -165,15 +167,52 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     }
   }
 
-  void _openMakeOfferDialog({double? lastOfferPrice, String? lastOfferStatus}) async {
-    if (widget.room == null) return;
-    final originalPrice = widget.room?.postPrice ?? 600000.0;
+  Future<void> _openMakeOfferDialog({
+    double? lastOfferPrice,
+    String? lastOfferStatus,
+  }) async {
+    final room = widget.room;
+    if (room == null || room.postId.trim().isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không tìm thấy thông tin sản phẩm để trả giá.'),
+          ),
+        );
+      }
+      return;
+    }
+
+    double? originalPrice = room.postPrice;
+    String productTitle = room.postTitle ?? 'Sản phẩm';
+    if (originalPrice == null || originalPrice <= 0) {
+      try {
+        final detail = await ref.read(postDetailProvider(room.postId).future);
+        originalPrice = detail.price;
+        if (detail.title.isNotEmpty) {
+          productTitle = detail.title;
+        }
+      } catch (_) {}
+    }
+
+    if (!mounted) return;
+    if (originalPrice == null || originalPrice <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Không thể tải giá niêm yết của sản phẩm. Vui lòng mở lại trang sản phẩm để trả giá.',
+          ),
+        ),
+      );
+      return;
+    }
+
     final created = await showDialog<NegotiationModel>(
       context: context,
       builder: (_) => MakeOfferDialog(
-        postId: widget.room!.postId,
-        productTitle: widget.room!.postTitle ?? 'Sản phẩm',
-        originalPrice: originalPrice,
+        postId: room.postId,
+        productTitle: productTitle,
+        originalPrice: originalPrice!,
         lastOfferPrice: lastOfferPrice,
         lastOfferStatus: lastOfferStatus,
       ),
@@ -328,6 +367,36 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       body: Column(
         children: [
           if (widget.room?.postTitle != null) _buildProductBanner(),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: Colors.amber.shade50,
+              border: Border(
+                bottom: BorderSide(color: Colors.amber.shade200),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.verified_user_outlined,
+                  size: 15,
+                  color: Colors.amber.shade900,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Không chia sẻ SĐT/STK hoặc chuyển khoản ngoài sàn. Giao dịch qua Ví Escrow SecondLife để được bảo vệ.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.amber.shade900,
+                      height: 1.25,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Expanded(
             child: _buildMessagesList(messagesState),
           ),
@@ -350,9 +419,9 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     }
 
     final messages = messagesState.messages;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToBottom());
 
     if (messages.isEmpty) {
+      _lastDisplayedMessageCount = 0;
       return Center(
         child: Text(
           'Chưa có tin nhắn nào. Hãy gửi lời chào đến $_partnerName!',
@@ -361,11 +430,32 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       );
     }
 
+    // Older app versions sent a text summary immediately after the proposal
+    // card. The card already contains that information, so hide the duplicate.
+    final legacyInspectionSummary = RegExp(
+      r'^Mình đề xuất kiểm định (tại nhà người bán|tại Hub) với tổng phí dự kiến .+; phương án chia phí: .+\. Mình chưa thanh toán, nhờ bạn xem và phản hồi giúp nhé\.$',
+    );
+    final messagesWithoutLegacySummaries = <ChatMessageModel>[];
+    for (var index = 0; index < messages.length; index++) {
+      final message = messages[index];
+      final previous = index > 0 ? messages[index - 1] : null;
+      final isDuplicateInspectionSummary =
+          !message.isSystem &&
+          previous != null &&
+          previous.isInspectionProposal &&
+          previous.conversationId == message.conversationId &&
+          previous.senderId == message.senderId &&
+          legacyInspectionSummary.hasMatch(message.messageContent.trim());
+      if (!isDuplicateInspectionSummary) {
+        messagesWithoutLegacySummaries.add(message);
+      }
+    }
+
     // Deduplicate duplicate/consecutive offer messages
     final List<ChatMessageModel> filtered = [];
     final Set<String> seenOfferKeys = {};
 
-    for (final msg in messages.reversed) {
+    for (final msg in messagesWithoutLegacySummaries.reversed) {
       if (msg.isSystem && msg.isOffer) {
         final price = msg.offerPrice ?? 0.0;
         final negId = msg.offerNegotiationId ?? '';
@@ -386,6 +476,10 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       filtered.add(msg);
     }
     final displayMessages = filtered.reversed.toList();
+    if (displayMessages.length != _lastDisplayedMessageCount) {
+      _lastDisplayedMessageCount = displayMessages.length;
+      _scrollToBottom();
+    }
 
     return ListView.builder(
       controller: _scrollController,
@@ -561,11 +655,17 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     final method = payload['method']?.toString() ?? 'AT_CENTER';
     final isAtHome = method.toUpperCase() == 'AT_HOME';
     final feeSplit = (payload['feeSplit'] ?? payload['feePayer'])?.toString().toUpperCase() ?? 'BUYER_100';
-    final totalFee = (payload['estimatedFeeVnd'] ??
-            payload['totalAtCenterFee'] ??
-            payload['baseInspectionFee'] as num?)
-        ?.toDouble() ??
-        0.0;
+    final rawFee =
+        payload['estimatedFeeVnd'] ??
+        payload['totalAtCenterFee'] ??
+        payload['baseInspectionFee'];
+    final totalFee = rawFee is num
+        ? rawFee.toDouble()
+        : (rawFee is String ? double.tryParse(rawFee) ?? 0.0 : 0.0);
+    final rawBuyerPercent = payload['buyerFeePercent'];
+    final buyerFeePercent = rawBuyerPercent is num
+        ? rawBuyerPercent.toInt()
+        : (rawBuyerPercent is String ? int.tryParse(rawBuyerPercent) : null);
     final buyerFeeShare = (payload['buyerFeeShare'] as num?)?.toDouble();
     final centerName = payload['centerName']?.toString();
 
@@ -611,7 +711,9 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       statusBgColor = const Color(0xFFDBEAFE);
     }
 
-    final feeSplitText = (feeSplit == 'BUYER_100' || feeSplit == 'BUYER_PAYS')
+    final feeSplitText = buyerFeePercent != null
+        ? 'Người mua $buyerFeePercent% / Người bán ${100 - buyerFeePercent}%'
+        : (feeSplit == 'BUYER_100' || feeSplit == 'BUYER_PAYS')
         ? 'Người mua chịu 100%'
         : (feeSplit == 'SELLER_100' || feeSplit == 'SELLER_PAYS')
             ? 'Người bán chịu 100%'
@@ -846,8 +948,13 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
         : null;
 
     final isRejected = status == 'REJECTED';
-    final isAccepted = status == 'ACCEPTED';
-    final isPending = status == 'PENDING';
+    final isCompleted = status == 'COMPLETED';
+    final isExpired =
+        status == 'EXPIRED' ||
+        ((status == 'ACCEPTED' || status == 'PENDING') &&
+            (neg?.isEffectivelyExpired ?? false));
+    final isAccepted = status == 'ACCEPTED' && !isExpired;
+    final isPending = status == 'PENDING' && !isExpired;
     final isCancelled = status == 'CANCELLED';
 
     // Container styling based on status
@@ -856,10 +963,10 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     if (isRejected) {
       bgColor = const Color(0xFFFFF1F2);
       borderColor = const Color(0xFFFECDD3);
-    } else if (isAccepted) {
+    } else if (isAccepted || isCompleted) {
       bgColor = const Color(0xFFF0FDF4);
       borderColor = const Color(0xFFBBF7D0);
-    } else if (isCancelled) {
+    } else if (isCancelled || isExpired) {
       bgColor = const Color(0xFFF9FAFB);
       borderColor = const Color(0xFFE5E7EB);
     } else {
@@ -904,6 +1011,23 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                   ),
                 ],
               )
+            else if (isCompleted)
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.verified_rounded, color: Color(0xFF0F766E), size: 16),
+                  SizedBox(width: 6),
+                  Text(
+                    'ĐỀ XUẤT GIÁ ĐÃ HOÀN TẤT ĐƠN',
+                    style: TextStyle(
+                      color: Color(0xFF0F766E),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
+              )
             else if (isAccepted)
               const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
@@ -914,6 +1038,23 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                     'ĐỀ XUẤT GIÁ ĐÃ ĐƯỢC CHẤP THUẬN!',
                     style: TextStyle(
                       color: Color(0xFF15803D),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
+              )
+            else if (isExpired)
+              const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.timer_off_outlined, color: AppColors.textMuted, size: 16),
+                  SizedBox(width: 6),
+                  Text(
+                    'ĐỀ XUẤT GIÁ ĐÃ HẾT HẠN',
+                    style: TextStyle(
+                      color: AppColors.textMuted,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                       letterSpacing: 0.3,
@@ -974,9 +1115,11 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                     fontWeight: FontWeight.bold,
                     color: isRejected
                         ? const Color(0xFF881337)
-                        : isAccepted
+                        : (isAccepted || isCompleted)
                             ? const Color(0xFF15803D)
-                            : const Color(0xFF854D0E),
+                            : (isExpired || isCancelled)
+                                ? AppColors.textSecondary
+                                : const Color(0xFF854D0E),
                   ),
                 ),
                 if (originalPrice != null)
@@ -1014,17 +1157,21 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
             Text(
               isRejected
                   ? 'Mức giá đề xuất chưa phù hợp với người bán. Bạn có thể gửi lại mức giá khác hợp lý hơn.'
-                  : isAccepted
-                      ? 'Người bán đã đồng ý mức giá này. Hãy đặt mua ngay để chốt đơn!'
-                      : isCancelled
-                          ? 'Yêu cầu trả giá này đã được hủy bỏ.'
-                          : 'Đề xuất đã được gửi tới người bán, đang chờ phản hồi...',
+                  : isCompleted
+                      ? 'Bạn đã đặt mua sản phẩm thành công theo mức giá thương lượng này.'
+                      : isAccepted
+                          ? 'Người bán đã đồng ý mức giá này. Hãy đặt mua ngay để chốt đơn!'
+                          : isExpired
+                              ? 'Đề xuất thương lượng này đã hết hiệu lực.'
+                              : isCancelled
+                                  ? 'Yêu cầu trả giá này đã được hủy bỏ.'
+                                  : 'Đề xuất đã được gửi tới người bán, đang chờ phản hồi...',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
                 color: isRejected
                     ? const Color(0xFF7F1D1D)
-                    : isAccepted
+                    : (isAccepted || isCompleted)
                         ? const Color(0xFF14532D)
                         : Colors.grey.shade700,
                 height: 1.3,
@@ -1053,6 +1200,21 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                   lastOfferStatus: 'REJECTED',
                 ),
               )
+            else if (isCompleted)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0F766E),
+                  side: const BorderSide(color: Color(0xFF99F6E4)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                ),
+                icon: const Icon(Icons.receipt_long_outlined, size: 16),
+                label: const Text(
+                  'Xem đơn mua',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
+                onPressed: () => context.go('/orders'),
+              )
             else if (isAccepted)
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
@@ -1068,9 +1230,38 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
                 ),
                 onPressed: () {
+                  final postId = (neg?.postId.isNotEmpty == true)
+                      ? neg!.postId
+                      : (widget.room?.postId ?? '');
+                  if (postId.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Không tìm thấy mã sản phẩm. Vui lòng mở đơn trả giá trong Lịch sử trả giá.',
+                        ),
+                      ),
+                    );
+                    return;
+                  }
                   final nId = neg?.id ?? msg.offerNegotiationId ?? '';
-                  context.push('/checkout?postId=${widget.room?.postId}&negotiationId=$nId');
+                  final query = nId.isNotEmpty
+                      ? 'postId=${Uri.encodeComponent(postId)}&negotiationId=${Uri.encodeComponent(nId)}'
+                      : 'postId=${Uri.encodeComponent(postId)}';
+                  context.push('/checkout?$query');
                 },
+              )
+            else if (isExpired)
+              TextButton.icon(
+                onPressed: widget.room?.postId.isNotEmpty == true
+                    ? () => _openMakeOfferDialog()
+                    : () => context.push('/negotiations'),
+                icon: const Icon(Icons.refresh_rounded, size: 15),
+                label: Text(
+                  widget.room?.postId.isNotEmpty == true
+                      ? 'Gửi đề xuất giá mới'
+                      : 'Xem danh sách trả giá',
+                  style: const TextStyle(fontSize: 12),
+                ),
               )
             else if (isPending)
               OutlinedButton.icon(
@@ -1118,11 +1309,12 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
         child: Row(
           children: [
             // Quick make-offer icon button
-            IconButton(
-              icon: const Icon(Icons.handshake_outlined, color: AppColors.primary, size: 22),
-              tooltip: 'Đề xuất giá',
-              onPressed: () => _openMakeOfferDialog(),
-            ),
+            if (widget.room != null && widget.room!.postId.isNotEmpty)
+              IconButton(
+                icon: const Icon(Icons.handshake_outlined, color: AppColors.primary, size: 22),
+                tooltip: 'Đề xuất giá',
+                onPressed: () => _openMakeOfferDialog(),
+              ),
             if (_inspectionDraft != null)
               TextButton.icon(
                 onPressed: () => _openInspectionProposal(_inspectionDraft!),

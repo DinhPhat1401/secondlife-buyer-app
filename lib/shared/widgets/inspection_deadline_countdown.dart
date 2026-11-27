@@ -57,10 +57,11 @@ class _InspectionDeadlineCountdownState
 
   String get _formattedRemaining {
     final remaining = _remaining;
-    final hours = remaining.inHours.toString().padLeft(2, '0');
+    final days = remaining.inDays;
+    final hoursValue = days > 0 ? remaining.inHours % 24 : remaining.inHours;
+    final hours = hoursValue.toString().padLeft(2, '0');
     final minutes = (remaining.inMinutes % 60).toString().padLeft(2, '0');
     final seconds = (remaining.inSeconds % 60).toString().padLeft(2, '0');
-    final days = remaining.inDays;
     final time = '$hours:$minutes:$seconds';
     return days > 0 ? '$days ngày $time' : time;
   }

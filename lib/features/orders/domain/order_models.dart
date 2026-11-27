@@ -1,9 +1,10 @@
+import 'dart:convert';
 import 'package:intl/intl.dart';
 
 enum OrderStatus {
-  pending('PENDING', 'Chờ xác nhận'),
+  pending('PENDING', 'Chờ thanh toán'),
   confirmed('CONFIRMED', 'Đã thanh toán Escrow'),
-  pendingFinalPayment('PENDING_FINAL_PAYMENT', 'Chờ thanh toán tiền hàng (6h)'),
+  pendingFinalPayment('PENDING_FINAL_PAYMENT', 'Chờ trả tiền sau kiểm định'),
   shipping('SHIPPING', 'Đang vận chuyển'),
   delivered('DELIVERED', 'Đã nhận hàng'),
   cancelled('CANCELLED', 'Đã hủy'),
@@ -140,12 +141,23 @@ class BuyerOrderModel {
   final double shippingFee;
   final double totalAmount;
   final OrderStatus status;
+  final String rawStatus;
+  final String? paymentMethod;
   final String? escrowStatus;
   final bool hasActiveDispute;
   final bool hasInspection;
+  final String? inspectionOrderType;
+  final String? linkedInspectionId;
   final String? shipmentId;
   final String? createdAt;
   final String? updatedAt;
+  final DateTime? paidAt;
+  final DateTime? sellerConfirmedAt;
+  final DateTime? sellerReadyAt;
+  final DateTime? confirmationDeadline;
+  final DateTime? handoverDeadline;
+  final DateTime? carrierPickedUpAt;
+  final DateTime? shippingDeliveredAt;
   final DateTime? finalPaymentDeadline; // [MỚI] Hạn chót 6 giờ thanh toán sau khi kiểm định Đạt
   final DateTime? finalPaymentPaidAt;
   final String? inspectionStatus; // PASSED, FAILED
@@ -168,12 +180,23 @@ class BuyerOrderModel {
     this.shippingFee = 0.0,
     required this.totalAmount,
     required this.status,
+    this.rawStatus = '',
+    this.paymentMethod,
     this.escrowStatus,
     this.hasActiveDispute = false,
     this.hasInspection = false,
+    this.inspectionOrderType,
+    this.linkedInspectionId,
     this.shipmentId,
     this.createdAt,
     this.updatedAt,
+    this.paidAt,
+    this.sellerConfirmedAt,
+    this.sellerReadyAt,
+    this.confirmationDeadline,
+    this.handoverDeadline,
+    this.carrierPickedUpAt,
+    this.shippingDeliveredAt,
     this.finalPaymentDeadline,
     this.finalPaymentPaidAt,
     this.inspectionStatus,
@@ -198,7 +221,19 @@ class BuyerOrderModel {
       final m = json['deliveryAddress'] as Map;
       addr = (m['address'] ?? m['fullAddress'] ?? m['detailAddress'] ?? '').toString();
     } else if (json['deliveryAddress'] != null) {
-      addr = json['deliveryAddress'].toString();
+      final raw = json['deliveryAddress'].toString().trim();
+      if (raw.startsWith('{') || raw.startsWith('[')) {
+        try {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) {
+            addr = (decoded['address'] ?? decoded['fullAddress'] ?? decoded['detailAddress'] ?? '').toString();
+          }
+        } on FormatException {
+          addr = '';
+        }
+      } else {
+        addr = raw;
+      }
     }
 
     DateTime? deadline;
@@ -215,6 +250,13 @@ class BuyerOrderModel {
         (json['inspectionFeeBuyerShare'] as num?)?.toDouble() ??
         0.0;
 
+    final rawStatusStr =
+        (json['status']?.toString() ?? json['orderStatus']?.toString() ?? '')
+            .trim();
+    DateTime? parseTs(String key) => json[key] != null
+        ? DateTime.tryParse(json[key].toString())
+        : null;
+
     return BuyerOrderModel(
       id: json['id']?.toString() ?? '',
       orderNumber: json['orderNumber']?.toString(),
@@ -228,13 +270,24 @@ class BuyerOrderModel {
       itemPrice: itemPrice,
       shippingFee: shippingFee,
       totalAmount: total,
-      status: OrderStatus.fromString(json['status']?.toString() ?? json['orderStatus']?.toString()),
+      status: OrderStatus.fromString(rawStatusStr),
+      rawStatus: rawStatusStr,
+      paymentMethod: json['paymentMethod']?.toString(),
       escrowStatus: json['escrowStatus']?.toString(),
       hasActiveDispute: json['hasActiveDispute'] == true,
       hasInspection: json['hasInspection'] == true,
+      inspectionOrderType: json['inspectionOrderType']?.toString(),
+      linkedInspectionId: json['linkedInspectionId']?.toString(),
       shipmentId: json['shipmentId']?.toString(),
       createdAt: json['createdAt']?.toString(),
       updatedAt: json['updatedAt']?.toString(),
+      paidAt: parseTs('paidAt'),
+      sellerConfirmedAt: parseTs('sellerConfirmedAt'),
+      sellerReadyAt: parseTs('sellerReadyAt'),
+      confirmationDeadline: parseTs('confirmationDeadline'),
+      handoverDeadline: parseTs('handoverDeadline'),
+      carrierPickedUpAt: parseTs('carrierPickedUpAt'),
+      shippingDeliveredAt: parseTs('shippingDeliveredAt'),
       finalPaymentDeadline: deadline,
       finalPaymentPaidAt: paidTime,
       inspectionStatus: json['inspectionStatus']?.toString(),
@@ -265,6 +318,8 @@ class BuyerOrderModel {
     if (inspection is Map<String, dynamic>) {
       orderJson['hasInspection'] = true;
       orderJson['inspectionStatus'] = inspection['status'];
+      orderJson['inspectionOrderType'] ??= inspection['orderType'];
+      orderJson['linkedInspectionId'] ??= inspection['id'];
       orderJson['finalPaymentDeadline'] ??= inspection['finalPaymentDeadline'];
       orderJson['finalPaymentPaidAt'] ??= inspection['finalPaymentPaidAt'];
       orderJson['tamperSealId'] ??= inspection['tamperSealId'];
@@ -277,8 +332,77 @@ class BuyerOrderModel {
   String get productTitle => postTitle;
   String? get primaryImage => postThumbnail;
 
-  bool get canConfirmDelivered => status == OrderStatus.shipping;
-  bool get canCancel => status == OrderStatus.pending;
+  bool get isAtCenterInspection =>
+      inspectionOrderType?.toUpperCase() == 'AT_CENTER';
+
+  bool get isAwaitingSellerConfirm =>
+      status == OrderStatus.confirmed && sellerConfirmedAt == null;
+
+  bool get isSellerConfirmedPreparing =>
+      status == OrderStatus.confirmed &&
+      sellerConfirmedAt != null &&
+      sellerReadyAt == null;
+
+  bool get isReadyForCarrierPickup =>
+      status == OrderStatus.confirmed && sellerReadyAt != null;
+
+  bool get isCompletedReleased =>
+      rawStatus.toUpperCase() == 'COMPLETED' ||
+      escrowStatus?.toUpperCase() == 'RELEASED';
+
+  bool get isAwaitingBuyerReceipt =>
+      !hasActiveDispute &&
+      (status == OrderStatus.shipping ||
+          (rawStatus.toUpperCase() == 'DELIVERED' &&
+              !isCompletedReleased &&
+              (escrowStatus == null ||
+                  escrowStatus!.toUpperCase() == 'HELD')));
+
+  bool get canConfirmDelivered => isAwaitingBuyerReceipt;
+
+  bool get canCancel =>
+      status == OrderStatus.pending ||
+      (status == OrderStatus.confirmed &&
+          !hasInspection &&
+          carrierPickedUpAt == null &&
+          shipmentId == null &&
+          (escrowStatus == null || escrowStatus!.toUpperCase() == 'HELD'));
+
+  bool get canCreateReturnShipment {
+    final ret = orderReturn;
+    if (ret == null || ret.reportId == null || ret.reportId!.trim().isEmpty) {
+      return false;
+    }
+    if (ret.refundedAt != null) return false;
+    final retStatus = ret.shipmentStatus?.toUpperCase() ?? '';
+    return ret.shipmentId == null ||
+        ret.shipmentId!.trim().isEmpty ||
+        retStatus == 'CANCELLED' ||
+        retStatus == 'CANCELED' ||
+        retStatus == 'FAILED';
+  }
+
+  String get displayStatusLabel {
+    if (orderReturn != null) {
+      if (orderReturn!.refundedAt != null) {
+        return 'Đã hoàn hàng & hoàn tiền';
+      }
+      return 'Được duyệt hoàn hàng';
+    }
+    if (hasActiveDispute) return 'Đang khiếu nại';
+    if (rawStatus.toUpperCase() == 'DELIVERED' && !isCompletedReleased) {
+      return 'Đã giao • Chờ xác nhận';
+    }
+    if (isCompletedReleased) return 'Hoàn tất';
+    if (isReadyForCarrierPickup) return 'Đã đóng gói • Chờ lấy hàng';
+    if (isSellerConfirmedPreparing) {
+      return isAtCenterInspection
+          ? 'Chờ Hub điều phối giao'
+          : 'Người bán đang đóng gói';
+    }
+    if (isAwaitingSellerConfirm) return 'Chờ người bán xác nhận';
+    return status.label;
+  }
   bool get isPendingFinalPayment =>
       status == OrderStatus.pendingFinalPayment ||
       (hasInspection && inspectionStatus == 'PASSED' && finalPaymentPaidAt == null);

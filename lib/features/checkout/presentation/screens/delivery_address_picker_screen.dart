@@ -213,7 +213,7 @@ class _DeliveryAddressPickerScreenState
       _resolvedAddress != null &&
       _addressController.text.trim() == _resolvedAddress &&
       _nameController.text.trim().isNotEmpty &&
-      _phoneController.text.trim().isNotEmpty;
+      DeliveryAddressModel.isValidPhone(_phoneController.text);
 
   void _confirm() {
     if (!_canConfirm) return;
@@ -292,7 +292,7 @@ class _DeliveryAddressPickerScreenState
                           labelText: 'Tên người nhận',
                           isDense: true,
                         ),
-                        onChanged: _onAddressChanged,
+                        onChanged: (_) => setState(() {}),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -300,9 +300,16 @@ class _DeliveryAddressPickerScreenState
                       child: TextField(
                         controller: _phoneController,
                         keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Số điện thoại',
                           isDense: true,
+                          errorText:
+                              _phoneController.text.trim().isNotEmpty &&
+                                  !DeliveryAddressModel.isValidPhone(
+                                    _phoneController.text,
+                                  )
+                              ? 'SĐT chưa hợp lệ'
+                              : null,
                         ),
                         onChanged: (_) => setState(() {}),
                       ),
@@ -322,7 +329,7 @@ class _DeliveryAddressPickerScreenState
                           isDense: true,
                           errorText: _errorMessage,
                         ),
-                        onChanged: (_) => setState(() {}),
+                        onChanged: _onAddressChanged,
                         onSubmitted: (_) => _searchAddress(),
                       ),
                     ),
