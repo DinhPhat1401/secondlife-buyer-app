@@ -11,7 +11,7 @@ class UserReportRepository {
 
   Future<List<UserReportModel>> getMine({int page = 0, int size = 50}) async {
     final response = await _client.get<Map<String, dynamic>>(
-      ApiEndpoints.userReports,
+      ApiEndpoints.userReportsMine,
       queryParameters: {'page': page, 'size': size},
     );
     final raw = response.data;
@@ -93,6 +93,22 @@ class UserReportRepository {
       },
     );
     return _readReport(response.data);
+  }
+
+  /// POST /api/v1/reports/{reportId}/submissions
+  Future<void> submitSupplementalEvidence({
+    required String reportId,
+    required String message,
+    required List<String> evidenceUrls,
+  }) async {
+    await _client.post<Map<String, dynamic>>(
+      ApiEndpoints.reportSubmissions(reportId),
+      data: {
+        'requestId': const Uuid().v4(),
+        'message': message.trim(),
+        'evidenceUrls': evidenceUrls,
+      },
+    );
   }
 
   UserReportModel _readReport(Map<String, dynamic>? data) {

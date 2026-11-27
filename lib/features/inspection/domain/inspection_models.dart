@@ -52,17 +52,43 @@ class InspectionCenterModel {
     this.shippingAddressConfigured = true,
   });
 
+  String get displayName {
+    final actualCity = city?.trim();
+    if (actualCity == null || actualCity.isEmpty) return name;
+    final locationSuffix = RegExp(
+      r'\s*(?:thành phố\s+)?(?:hà nội|hồ chí minh|tp\.?\s*hcm|hcm|đà nẵng)\s*$',
+      caseSensitive: false,
+    );
+    return name.replaceFirst(locationSuffix, '').trim();
+  }
+
   factory InspectionCenterModel.fromJson(Map<String, dynamic> json) {
+    final address = json['address']?.toString();
+    final city = json['city']?.toString().trim();
     return InspectionCenterModel(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? 'Trung Tâm Kiểm Định SecondLife',
-      city: json['city']?.toString() ?? 'Hồ Chí Minh',
-      address: json['address']?.toString(),
+      city: city?.isNotEmpty == true ? city : _cityFromAddress(address),
+      address: address,
       phone: json['phone']?.toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
-      shippingAddressConfigured: json['shippingAddressConfigured'] as bool? ?? true,
+      shippingAddressConfigured:
+          json['shippingAddressConfigured'] as bool? ?? true,
     );
+  }
+
+  static String? _cityFromAddress(String? address) {
+    if (address == null || address.trim().isEmpty) return null;
+    final parts = address.split(',').map((part) => part.trim()).toList();
+    final lastPart = parts.isEmpty ? '' : parts.last;
+    if (lastPart.toLowerCase().contains('hà nội')) return 'Hà Nội';
+    if (lastPart.toLowerCase().contains('hồ chí minh') ||
+        lastPart.toLowerCase().contains('hcm')) {
+      return 'Hồ Chí Minh';
+    }
+    if (lastPart.toLowerCase().contains('đà nẵng')) return 'Đà Nẵng';
+    return lastPart.isEmpty ? null : lastPart;
   }
 }
 
@@ -83,7 +109,12 @@ class ChecklistResultItemModel {
     final passedVal = json['isPassed'] ?? json['passed'];
     return ChecklistResultItemModel(
       id: (json['id'] ?? json['itemId'] ?? '').toString(),
-      title: (json['title'] ?? json['itemTitle'] ?? json['name'] ?? 'Hạng mục kiểm định').toString(),
+      title:
+          (json['title'] ??
+                  json['itemTitle'] ??
+                  json['name'] ??
+                  'Hạng mục kiểm định')
+              .toString(),
       isPassed: passedVal is bool ? passedVal : null,
       note: (json['note'] ?? json['inspectorNote'])?.toString(),
     );
@@ -167,7 +198,10 @@ class InspectionQuoteModel {
     List<InspectionTravelTierModel> tiers = [];
     if (json['appliedTiers'] is List) {
       tiers = (json['appliedTiers'] as List)
-          .map((e) => InspectionTravelTierModel.fromJson(e as Map<String, dynamic>))
+          .map(
+            (e) =>
+                InspectionTravelTierModel.fromJson(e as Map<String, dynamic>),
+          )
           .toList();
     }
 
@@ -185,15 +219,28 @@ class InspectionQuoteModel {
       });
     }
 
-    final baseFee = (json['baseInspectionFee'] ?? json['baseFee'] as num?)?.toDouble() ?? 100000.0;
+    final rawBaseFee = json['baseInspectionFee'] ?? json['baseFee'];
+    if (rawBaseFee is! num) {
+      throw const FormatException(
+        'Báo giá kiểm định không có phí cơ sở từ máy chủ.',
+      );
+    }
+    final rawHomeTotal = json['atHomeTotalFee'];
+    if (rawHomeTotal is! num) {
+      throw const FormatException(
+        'Báo giá kiểm định không có tổng phí tại nhà từ máy chủ.',
+      );
+    }
+    final baseFee = rawBaseFee.toDouble();
     final distKm = (json['travelDistanceKm'] as num?)?.toDouble() ?? 0.0;
     final oneWay = (json['travelFeeOneWay'] as num?)?.toDouble() ?? 0.0;
-    final roundTrip = (json['travelFeeRoundTrip'] as num?)?.toDouble() ?? (oneWay * 2);
-    final homeTotal = (json['atHomeTotalFee'] as num?)?.toDouble() ?? (baseFee + roundTrip);
+    final roundTrip = (json['travelFeeRoundTrip'] as num?)?.toDouble() ?? 0.0;
+    final homeTotal = rawHomeTotal.toDouble();
 
-    final shipCenter = (json['shippingToCenterFee'] as num?)?.toDouble() ?? 30000.0;
-    final retReserve = (json['returnShippingReserveFee'] as num?)?.toDouble() ?? 30000.0;
-    final centerTotal = (json['atCenterTotalFee'] as num?)?.toDouble() ?? (baseFee + shipCenter + retReserve);
+    final shipCenter = (json['shippingToCenterFee'] as num?)?.toDouble() ?? 0.0;
+    final retReserve =
+        (json['returnShippingReserveFee'] as num?)?.toDouble() ?? 0.0;
+    final centerTotal = (json['atCenterTotalFee'] as num?)?.toDouble() ?? 0.0;
 
     if (homeSplits.isEmpty) {
       homeSplits['SPLIT_50_50'] = homeTotal / 2;
@@ -245,41 +292,13 @@ class InspectionQuoteModel {
     );
   }
 
-  factory InspectionQuoteModel.fallback({
-    required String postId,
-    required double postPrice,
-  }) {
-    const baseFee = 100000.0;
-    const homeTotal = 150000.0;
-    const centerTotal = 160000.0;
-    return InspectionQuoteModel(
-      postId: postId,
-      postTitle: 'Sản phẩm kiểm định',
-      postPrice: postPrice,
-      baseInspectionFee: baseFee,
-      travelDistanceKm: 4.5,
-      travelFeeOneWay: 25000.0,
-      travelFeeRoundTrip: 50000.0,
-      atHomeTotalFee: homeTotal,
-      appliedTiers: [],
-      atHomeSplitOptions: {
-        'SPLIT_50_50': homeTotal / 2,
-        'BUYER_PAYS': homeTotal,
-        'SELLER_PAYS': 0.0,
-      },
-      shippingToCenterFee: 30000.0,
-      returnShippingReserveFee: 30000.0,
-      atCenterTotalFee: centerTotal,
-      atCenterSplitOptions: {
-        'SPLIT_50_50': centerTotal / 2,
-        'BUYER_PAYS': centerTotal,
-        'SELLER_PAYS': 0.0,
-      },
-    );
-  }
-
-  double getBuyerShare(InspectionOrderType orderType, InspectionFeePayer feePayer) {
-    final map = orderType == InspectionOrderType.atHome ? atHomeSplitOptions : atCenterSplitOptions;
+  double getBuyerShare(
+    InspectionOrderType orderType,
+    InspectionFeePayer feePayer,
+  ) {
+    final map = orderType == InspectionOrderType.atHome
+        ? atHomeSplitOptions
+        : atCenterSplitOptions;
     if (feePayer == InspectionFeePayer.split5050) {
       return map['SPLIT_50_50'] ?? (getTotalFee(orderType) / 2);
     } else if (feePayer == InspectionFeePayer.buyerPays) {
@@ -289,8 +308,13 @@ class InspectionQuoteModel {
     }
   }
 
-  double getSellerShare(InspectionOrderType orderType, InspectionFeePayer feePayer) {
-    final map = orderType == InspectionOrderType.atHome ? atHomeSplitOptions : atCenterSplitOptions;
+  double getSellerShare(
+    InspectionOrderType orderType,
+    InspectionFeePayer feePayer,
+  ) {
+    final map = orderType == InspectionOrderType.atHome
+        ? atHomeSplitOptions
+        : atCenterSplitOptions;
     if (feePayer == InspectionFeePayer.split5050) {
       return map['SPLIT_50_50'] ?? (getTotalFee(orderType) / 2);
     } else if (feePayer == InspectionFeePayer.sellerPays) {
@@ -301,16 +325,24 @@ class InspectionQuoteModel {
   }
 
   double getTotalFee(InspectionOrderType orderType) {
-    return orderType == InspectionOrderType.atHome ? atHomeTotalFee : atCenterTotalFee;
+    return orderType == InspectionOrderType.atHome
+        ? atHomeTotalFee
+        : atCenterTotalFee;
   }
 
-  bool get isQuoteValidForAtCenter => shippingToCenterFee > 0;
+  bool get isQuoteValidForAtHome => baseInspectionFee > 0 && atHomeTotalFee > 0;
+
+  bool get isQuoteValidForAtCenter =>
+      inspectionShippingQuoteId?.isNotEmpty == true &&
+      shippingToCenterFee > 0 &&
+      atCenterTotalFee > 0;
 }
 
 class InspectionBuyRequestModel {
   final String postId;
   final InspectionOrderType orderType;
   final InspectionFeePayer feePayer;
+  final int? buyerFeePercent;
   final bool buyerConsentZin;
   final DeliveryAddressModel buyerDeliveryAddress;
   final String? note;
@@ -324,6 +356,7 @@ class InspectionBuyRequestModel {
     required this.postId,
     required this.orderType,
     required this.feePayer,
+    this.buyerFeePercent,
     required this.buyerConsentZin,
     required this.buyerDeliveryAddress,
     this.note,
@@ -334,38 +367,38 @@ class InspectionBuyRequestModel {
     this.inspectionShippingQuoteId,
   });
 
+  InspectionBuyRequestModel copyWith({
+    InspectionFeePayer? feePayer,
+    int? buyerFeePercent,
+  }) {
+    return InspectionBuyRequestModel(
+      postId: postId,
+      orderType: orderType,
+      feePayer: feePayer ?? this.feePayer,
+      buyerFeePercent: buyerFeePercent ?? this.buyerFeePercent,
+      buyerConsentZin: buyerConsentZin,
+      buyerDeliveryAddress: buyerDeliveryAddress,
+      note: note,
+      negotiationId: negotiationId,
+      inspectionCenterId: inspectionCenterId,
+      expectedFeeProposalId: expectedFeeProposalId,
+      expectedChecklistTemplateId: expectedChecklistTemplateId,
+      inspectionShippingQuoteId: inspectionShippingQuoteId,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     final map = <String, dynamic>{
       'postId': postId,
       'orderType': orderType.code,
       'feePayer': feePayer.code,
+      if (buyerFeePercent != null) 'buyerFeePercent': buyerFeePercent,
       'buyerConsentZin': buyerConsentZin,
-      'buyerConsentZinLoss': buyerConsentZin,
       'buyerLatitude': buyerDeliveryAddress.latitude,
       'buyerLongitude': buyerDeliveryAddress.longitude,
       'buyerDeliveryAddress': {
         'name': buyerDeliveryAddress.name,
-        'recipientName': buyerDeliveryAddress.name,
         'phone': buyerDeliveryAddress.phone,
-        'phoneNumber': buyerDeliveryAddress.phone,
-        'address': buyerDeliveryAddress.address,
-        'detailAddress': buyerDeliveryAddress.address,
-        'province': 'TP. Hồ Chí Minh',
-        'district': 'Thủ Đức',
-        'ward': 'Linh Trung',
-        'latitude': buyerDeliveryAddress.latitude,
-        'longitude': buyerDeliveryAddress.longitude,
-      },
-      'buyerAddress': {
-        'name': buyerDeliveryAddress.name,
-        'recipientName': buyerDeliveryAddress.name,
-        'phone': buyerDeliveryAddress.phone,
-        'phoneNumber': buyerDeliveryAddress.phone,
-        'address': buyerDeliveryAddress.address,
-        'detailAddress': buyerDeliveryAddress.address,
-        'province': 'TP. Hồ Chí Minh',
-        'district': 'Thủ Đức',
-        'ward': 'Linh Trung',
         'latitude': buyerDeliveryAddress.latitude,
         'longitude': buyerDeliveryAddress.longitude,
       },
@@ -377,21 +410,37 @@ class InspectionBuyRequestModel {
     if (negotiationId != null && negotiationId!.isNotEmpty) {
       map['negotiationId'] = negotiationId;
     }
-    if (orderType == InspectionOrderType.atCenter && inspectionCenterId != null && inspectionCenterId!.isNotEmpty) {
+    if (orderType == InspectionOrderType.atCenter &&
+        inspectionCenterId != null &&
+        inspectionCenterId!.isNotEmpty) {
       map['inspectionCenterId'] = inspectionCenterId;
     }
     if (expectedFeeProposalId != null && expectedFeeProposalId!.isNotEmpty) {
       map['expectedFeeProposalId'] = expectedFeeProposalId;
     }
-    if (expectedChecklistTemplateId != null && expectedChecklistTemplateId!.isNotEmpty) {
+    if (expectedChecklistTemplateId != null &&
+        expectedChecklistTemplateId!.isNotEmpty) {
       map['expectedChecklistTemplateId'] = expectedChecklistTemplateId;
     }
-    if (inspectionShippingQuoteId != null && inspectionShippingQuoteId!.isNotEmpty) {
+    if (inspectionShippingQuoteId != null &&
+        inspectionShippingQuoteId!.isNotEmpty) {
       map['inspectionShippingQuoteId'] = inspectionShippingQuoteId;
     }
 
     return map;
   }
+}
+
+class InspectionProposalDraft {
+  final InspectionBuyRequestModel request;
+  final InspectionQuoteModel quote;
+  final String? centerName;
+
+  const InspectionProposalDraft({
+    required this.request,
+    required this.quote,
+    this.centerName,
+  });
 }
 
 class InspectionOrderModel {
@@ -418,6 +467,9 @@ class InspectionOrderModel {
 
   final InspectionOrderType orderType;
   final InspectionFeePayer feePayer;
+  final int? buyerFeePercent;
+  final int? previousBuyerFeePercent;
+  final String? inspectionScope;
   final String status;
   final String? customerStatus;
   final String? note;
@@ -499,6 +551,9 @@ class InspectionOrderModel {
     this.inspectorName,
     required this.orderType,
     required this.feePayer,
+    this.buyerFeePercent,
+    this.previousBuyerFeePercent,
+    this.inspectionScope,
     required this.status,
     this.customerStatus,
     this.note,
@@ -560,20 +615,28 @@ class InspectionOrderModel {
       }
     }
 
-    final imgs = (json['postImageUrls'] as List<dynamic>?)
+    final imgs =
+        (json['postImageUrls'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
         [];
 
     List<String> photos = [];
     if (json['evidencePhotoUrls'] is List) {
-      photos = (json['evidencePhotoUrls'] as List).map((e) => e.toString()).toList();
+      photos = (json['evidencePhotoUrls'] as List)
+          .map((e) => e.toString())
+          .toList();
     }
     final noteStr = json['note']?.toString();
     if (photos.isEmpty && noteStr != null && noteStr.contains('[Photos: [')) {
       final match = RegExp(r'\[Photos: \[(.*?)\]\]').firstMatch(noteStr);
       if (match != null && match.group(1) != null) {
-        photos = match.group(1)!.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+        photos = match
+            .group(1)!
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
       }
     }
 
@@ -581,7 +644,9 @@ class InspectionOrderModel {
     final rawChecklist = json['checklistResultJson'];
     if (rawChecklist != null) {
       try {
-        final decoded = rawChecklist is String ? jsonDecode(rawChecklist) : rawChecklist;
+        final decoded = rawChecklist is String
+            ? jsonDecode(rawChecklist)
+            : rawChecklist;
         if (decoded is List) {
           parsedChecklist = decoded
               .whereType<Map<String, dynamic>>()
@@ -611,6 +676,10 @@ class InspectionOrderModel {
       inspectorName: json['inspectorName']?.toString(),
       orderType: InspectionOrderType.fromCode(json['orderType']?.toString()),
       feePayer: InspectionFeePayer.fromCode(json['feePayer']?.toString()),
+      buyerFeePercent: (json['buyerFeePercent'] as num?)?.toInt(),
+      previousBuyerFeePercent: (json['previousBuyerFeePercent'] as num?)
+          ?.toInt(),
+      inspectionScope: json['inspectionScope']?.toString(),
       status: json['status']?.toString() ?? 'WAITING_SELLER_APPROVAL',
       customerStatus: json['customerStatus']?.toString(),
       note: noteStr,
@@ -618,11 +687,14 @@ class InspectionOrderModel {
       travelDistanceKm: (json['travelDistanceKm'] as num?)?.toDouble() ?? 0.0,
       travelFee: (json['travelFee'] as num?)?.toDouble() ?? 0.0,
       shippingFee: (json['shippingFee'] as num?)?.toDouble() ?? 0.0,
-      returnShippingReserveFee: (json['returnShippingReserveFee'] as num?)?.toDouble() ?? 0.0,
+      returnShippingReserveFee:
+          (json['returnShippingReserveFee'] as num?)?.toDouble() ?? 0.0,
       buyerFeeShare: (json['buyerFeeShare'] as num?)?.toDouble() ?? 0.0,
       sellerFeeShare: (json['sellerFeeShare'] as num?)?.toDouble() ?? 0.0,
-      buyerCommitmentDeposit: (json['buyerCommitmentDeposit'] as num?)?.toDouble() ?? 0.0,
-      initialDepositPaid: (json['initialDepositPaid'] as num?)?.toDouble() ?? 0.0,
+      buyerCommitmentDeposit:
+          (json['buyerCommitmentDeposit'] as num?)?.toDouble() ?? 0.0,
+      initialDepositPaid:
+          (json['initialDepositPaid'] as num?)?.toDouble() ?? 0.0,
       paymentDeadline: parseDate(json['paymentDeadline']),
       buyerPaidAt: parseDate(json['buyerPaidAt']),
       sellerPaidAt: parseDate(json['sellerPaidAt']),
@@ -634,7 +706,8 @@ class InspectionOrderModel {
       counterScheduledAt: parseDate(json['counterScheduledAt']),
       counterShift: json['counterShift']?.toString(),
       counterNote: json['counterNote']?.toString(),
-      appointmentRejectionReason: json['appointmentRejectionReason']?.toString(),
+      appointmentRejectionReason: json['appointmentRejectionReason']
+          ?.toString(),
       homeCheckedInAt: parseDate(json['homeCheckedInAt']),
       checklistResultJson: json['checklistResultJson']?.toString(),
       checklistResults: parsedChecklist,
@@ -647,7 +720,9 @@ class InspectionOrderModel {
       finalPaymentPaidAt: parseDate(json['finalPaymentPaidAt']),
       finalItemPrice: (json['finalItemPrice'] as num?)?.toDouble(),
       finalShippingFee: (json['finalShippingFee'] as num?)?.toDouble(),
-      conditionScore: json['conditionScore'] is int ? json['conditionScore'] : null,
+      conditionScore: json['conditionScore'] is int
+          ? json['conditionScore']
+          : null,
       conditionGrade: json['conditionGrade']?.toString(),
       tamperSealId: json['tamperSealId']?.toString(),
       barcode: json['barcode']?.toString(),
@@ -669,12 +744,22 @@ class InspectionOrderModel {
   bool get isPassed => status == 'PASSED';
   bool get isFailed => status == 'FAILED';
   bool get isInspecting => status == 'INSPECTING';
-  bool get isScheduled => status == 'SCHEDULED' || status == 'CONFIRMED_PENDING_DISPATCH';
+  bool get isScheduled =>
+      status == 'SCHEDULED' || status == 'CONFIRMED_PENDING_DISPATCH';
   bool get isCompleted => status == 'COMPLETED';
   bool get isCancelled => status == 'CANCELLED' || status == 'PAYMENT_EXPIRED';
 
   bool get isAtHome => orderType == InspectionOrderType.atHome;
   bool get isAtCenter => orderType == InspectionOrderType.atCenter;
+  bool get isPreListing => inspectionScope?.toUpperCase() == 'PRE_LISTING';
+
+  String get feeSplitLabel {
+    if (buyerFeePercent != null) {
+      final sellerPct = 100 - buyerFeePercent!;
+      return 'Người mua $buyerFeePercent% / Người bán $sellerPct%';
+    }
+    return feePayer.label;
+  }
 
   bool get buyerNeedsToPayFee => isWaitingFeePayment && buyerPaidAt == null;
   bool get buyerNeedsFinalPayment => isPassed && finalPaymentPaidAt == null;
@@ -686,7 +771,7 @@ class InspectionOrderModel {
       case 'WAITING_BUYER_APPROVAL':
         return 'Chờ Bạn Phản Hồi Đề Xuất';
       case 'WAITING_FEE_PAYMENT':
-        return 'Chờ Ký Quỹ Phí (6h)';
+        return 'Chờ Ký Quỹ Phí (12h)';
       case 'CONFIRMED_PENDING_DISPATCH':
         return isAtHome ? 'Chờ Điều Phối KTV' : 'Chờ Giao Hub';
       case 'SCHEDULED':

@@ -67,6 +67,42 @@ class CheckoutRepository {
     }
   }
 
+  Future<DeliveryAddressModel?> getSavedDeliveryAddress() async {
+    try {
+      final response = await _client.dio.get(
+        ApiEndpoints.shippingDeliveryAddress,
+      );
+      final raw = response.data;
+      final data = raw is Map ? (raw['data'] ?? raw) : null;
+      if (data is! Map || data.isEmpty) return null;
+      final address = DeliveryAddressModel.fromJson(
+        Map<String, dynamic>.from(data),
+      );
+      return address.isValid ? address : null;
+    } on DioException catch (e) {
+      throw AppException.fromDio(e);
+    }
+  }
+
+  Future<DeliveryAddressModel> saveDeliveryAddress(
+    DeliveryAddressModel address,
+  ) async {
+    try {
+      final response = await _client.dio.put(
+        ApiEndpoints.shippingDeliveryAddress,
+        data: address.toJson(),
+      );
+      final raw = response.data;
+      final data = raw is Map ? (raw['data'] ?? raw) : null;
+      if (data is! Map) {
+        throw AppException(message: 'Máy chủ không trả về địa chỉ đã lưu.');
+      }
+      return DeliveryAddressModel.fromJson(Map<String, dynamic>.from(data));
+    } on DioException catch (e) {
+      throw AppException.fromDio(e);
+    }
+  }
+
   Future<ShippingQuoteModel> getShippingQuote({
     required String postId,
     required DeliveryAddressModel address,
@@ -116,7 +152,15 @@ class CheckoutRepository {
     );
     final raw = response.data;
     final data = (raw is Map && raw.containsKey('data')) ? raw['data'] : raw;
-    return (data is Map<String, dynamic>) ? data : {'success': true};
+    if (data is! Map) {
+      throw AppException(message: 'Máy chủ không trả về thông tin đơn hàng.');
+    }
+    final result = Map<String, dynamic>.from(data);
+    final orderId = (result['id'] ?? result['orderId'])?.toString().trim();
+    if (orderId == null || orderId.isEmpty) {
+      throw AppException(message: 'Máy chủ không trả về mã đơn hàng.');
+    }
+    return result;
   }
 
   Future<OrderBankPaymentResponse> getOrderBankPayment(String orderId) async {

@@ -44,9 +44,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           fullName: _nameController.text,
           email: _emailController.text,
           password: _passwordController.text,
-          phone: _phoneController.text.trim().isNotEmpty
-              ? _phoneController.text
-              : null,
+          phone: _normalizePhone(_phoneController.text),
           gender: _gender,
         );
 
@@ -71,6 +69,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         );
       }
     }
+  }
+
+  String _normalizePhone(String input) {
+    final compact = input.replaceAll(RegExp(r'\s+'), '');
+    return compact.startsWith('+84') ? '0${compact.substring(3)}' : compact;
   }
 
   @override

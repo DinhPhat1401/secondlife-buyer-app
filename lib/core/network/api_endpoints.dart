@@ -96,12 +96,14 @@ class ApiEndpoints {
   static const String geocodeAddress = '/api/v1/shipping/geocode';
   static const String reverseGeocode = '/api/v1/shipping/reverse-geocode';
   static const String shippingPickupAddress = '/api/v1/shipping/pickup-address';
+  static const String shippingDeliveryAddress = '/api/v1/shipping/delivery-address';
   static const String shippingCities = '/api/v1/shipping/cities';
   static const String shippingQuotes = '/api/v1/shipping/quotes';
 
   // Orders
   static const String ordersSeller = '/api/v1/orders/seller';
   static const String ordersBuyer = '/api/v1/orders/buyer';
+  static const String ordersFeed = '/api/v1/orders/feed';
   static String orderShipments(String orderId) =>
       '/api/v1/orders/$orderId/shipments';
   static String orderCommission(String orderId) =>
@@ -110,6 +112,17 @@ class ApiEndpoints {
       '/api/v1/orders/$orderId/settlement';
   static String orderPayment(String orderId) =>
       '/api/v1/orders/$orderId/payment';
+
+  // Order Reviews & Seller Ratings
+  static String orderReviews(String orderId) =>
+      '/api/v1/orders/$orderId/reviews';
+  static String orderReview(String orderId) =>
+      '/api/v1/orders/$orderId/review';
+  static String sellerReviews(String sellerId) =>
+      '/api/v1/sellers/$sellerId/reviews';
+  static String sellerReviewsSummary(String sellerId) =>
+      '/api/v1/sellers/$sellerId/reviews/summary';
+  static String postReviews(String postId) => '/api/v1/posts/$postId/reviews';
 
   // Shipments & Tracking
   static String inspectionOrderShipments(String inspectionOrderId) =>
@@ -174,7 +187,10 @@ class ApiEndpoints {
 
   // User reports and private evidence
   static const String userReports = '/api/v1/reports';
+  static const String userReportsMine = '/api/v1/reports/me';
   static String reportListing(String postId) =>
       '/api/v1/reports/listings/$postId';
   static const String reportEvidence = '/api/v1/reports/evidence';
+  static String reportSubmissions(String reportId) =>
+      '/api/v1/reports/$reportId/submissions';
 }

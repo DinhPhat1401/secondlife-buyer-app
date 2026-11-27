@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/address_formatter.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
+import '../../../reviews/presentation/order_review_providers.dart';
+import '../../../reviews/presentation/widgets/seller_reviews_sheet.dart';
 import '../../domain/marketplace_models.dart';
 import '../marketplace_providers.dart';
 
@@ -246,12 +248,16 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 children: [
                                   Row(
                                     children: [
-                                      const Text(
-                                        'Hỗ Trợ Kiểm Định Kỹ Thuật (KTV)',
-                                        style: TextStyle(
-                                          color: Color(0xFF0F766E),
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 12,
+                                      const Expanded(
+                                        child: Text(
+                                          'Hỗ Trợ Kiểm Định Kỹ Thuật (KTV)',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Color(0xFF0F766E),
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 12,
+                                          ),
                                         ),
                                       ),
                                       const SizedBox(width: 6),
@@ -326,6 +332,69 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
                               ),
+                            ),
+                            const SizedBox(height: 4),
+                            Consumer(
+                              builder: (ctx, ref, _) {
+                                final summaryAsync = ref.watch(
+                                  sellerReviewSummaryProvider(product.sellerId),
+                                );
+                                return summaryAsync.when(
+                                  data: (summary) {
+                                    if (summary == null ||
+                                        summary.totalReviews == 0) {
+                                      return InkWell(
+                                        onTap: () => showSellerReviewsSheet(
+                                          context,
+                                          sellerId: product.sellerId,
+                                          sellerName: product.sellerName,
+                                        ),
+                                        child: Text(
+                                          'Chưa có đánh giá • Xem hồ sơ',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: Colors.grey.shade600,
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return InkWell(
+                                      onTap: () => showSellerReviewsSheet(
+                                        context,
+                                        sellerId: product.sellerId,
+                                        sellerName: product.sellerName,
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            size: 15,
+                                            color: Colors.amber,
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Text(
+                                            '${summary.averageRating.toStringAsFixed(1)} (${summary.totalReviews} đánh giá)',
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFFB45309),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 2),
+                                          const Icon(
+                                            Icons.chevron_right,
+                                            size: 14,
+                                            color: Color(0xFFB45309),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                  loading: () => const SizedBox.shrink(),
+                                  error: (_, _) => const SizedBox.shrink(),
+                                );
+                              },
                             ),
                             const SizedBox(height: 4),
                             Row(

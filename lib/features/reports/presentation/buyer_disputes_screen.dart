@@ -440,16 +440,175 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
               ),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: () => _showReportTimeline(report),
-                icon: const Icon(Icons.timeline, size: 16),
-                label: const Text('Xem toàn bộ tiến trình'),
+              child: Wrap(
+                spacing: 4,
+                children: [
+                  if (report.status == 'OPEN' || report.status == 'IN_REVIEW')
+                    TextButton.icon(
+                      onPressed: () => _openSupplementalEvidenceSheet(report),
+                      icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                      label: const Text('Bổ sung bằng chứng'),
+                    ),
+                  TextButton.icon(
+                    onPressed: () => _showReportTimeline(report),
+                    icon: const Icon(Icons.timeline, size: 16),
+                    label: const Text('Xem toàn bộ tiến trình'),
+                  ),
+                ],
               ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _openSupplementalEvidenceSheet(UserReportModel report) async {
+    final msgCtrl = TextEditingController();
+    final picker = ImagePicker();
+    final uploadedUrls = <String>[];
+    bool uploading = false;
+    bool submitting = false;
+    String? err;
+
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              4,
+              20,
+              20 + MediaQuery.viewInsetsOf(ctx).bottom,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Bổ Sung Bằng Chứng Khiếu Nại',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Gửi thêm giải trình hoặc hình ảnh chứng minh cho Ban Quản Trị xem xét.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: msgCtrl,
+                    maxLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Nội dung bổ sung *',
+                      hintText: 'Mô tả thêm chi tiết tình trạng sản phẩm...',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: (uploading || submitting)
+                        ? null
+                        : () async {
+                            try {
+                              final files = await picker.pickMultiImage(
+                                imageQuality: 85,
+                              );
+                              if (files.isEmpty) return;
+                              setSheetState(() {
+                                uploading = true;
+                                err = null;
+                              });
+                              final repo = ref.read(userReportRepositoryProvider);
+                              for (final f in files.take(5 - uploadedUrls.length)) {
+                                final url = await repo.uploadEvidence(f.path);
+                                uploadedUrls.add(url);
+                              }
+                            } catch (e) {
+                              err = e.toString();
+                            } finally {
+                              if (ctx.mounted) {
+                                setSheetState(() => uploading = false);
+                              }
+                            }
+                          },
+                    icon: uploading
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                    label: Text(
+                      uploading
+                          ? 'Đang tải ảnh lên...'
+                          : 'Đính kèm ảnh (${uploadedUrls.length}/5)',
+                    ),
+                  ),
+                  if (err != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      err!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12),
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  ElevatedButton(
+                    onPressed: (uploading || submitting)
+                        ? null
+                        : () async {
+                            final msg = msgCtrl.text.trim();
+                            if (msg.isEmpty) {
+                              setSheetState(
+                                () => err = 'Vui lòng nhập nội dung bổ sung.',
+                              );
+                              return;
+                            }
+                            setSheetState(() {
+                              submitting = true;
+                              err = null;
+                            });
+                            try {
+                              await ref
+                                  .read(userReportRepositoryProvider)
+                                  .submitSupplementalEvidence(
+                                    reportId: report.id,
+                                    message: msg,
+                                    evidenceUrls: uploadedUrls,
+                                  );
+                              if (ctx.mounted) Navigator.pop(ctx, true);
+                            } catch (e) {
+                              if (ctx.mounted) {
+                                setSheetState(() {
+                                  submitting = false;
+                                  err = e.toString();
+                                });
+                              }
+                            }
+                          },
+                    child: Text(submitting ? 'Đang gửi...' : 'Gửi Bổ Sung'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    msgCtrl.dispose();
+    if (ok == true) {
+      ref.invalidate(buyerReportsProvider);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã gửi bổ sung bằng chứng thành công.'),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _showReportTimeline(UserReportModel report) async {

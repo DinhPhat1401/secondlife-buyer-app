@@ -5,6 +5,7 @@ class SecureStorageService {
   static const _accessTokenKey = 'sl_access_token';
   static const _refreshTokenKey = 'sl_refresh_token';
   static const _userProfileKey = 'sl_user_profile';
+  static const _deliveryAddressKeyPrefix = 'sl_buyer_delivery_address_';
 
   final FlutterSecureStorage _storage;
 
@@ -39,6 +40,31 @@ class SecureStorageService {
     if (raw == null || raw.isEmpty) return null;
     try {
       return jsonDecode(raw) as Map<String, dynamic>;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveDeliveryAddress({
+    required String userId,
+    required Map<String, dynamic> address,
+  }) async {
+    await _storage.write(
+      key: '$_deliveryAddressKeyPrefix$userId',
+      value: jsonEncode(address),
+    );
+  }
+
+  Future<Map<String, dynamic>?> getDeliveryAddress(String userId) async {
+    final raw = await _storage.read(key: '$_deliveryAddressKeyPrefix$userId');
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final address = jsonDecode(raw);
+      return address is Map<String, dynamic>
+          ? address
+          : address is Map
+          ? Map<String, dynamic>.from(address)
+          : null;
     } catch (_) {
       return null;
     }

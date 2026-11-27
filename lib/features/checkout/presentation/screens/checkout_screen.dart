@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/network/error_handler.dart';
 import '../../../marketplace/presentation/marketplace_providers.dart';
 import '../../../wallet/presentation/widgets/vietqr_deposit_sheet.dart';
 import '../../../wallet/presentation/wallet_providers.dart';
@@ -26,7 +27,6 @@ class CheckoutScreen extends ConsumerStatefulWidget {
 class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   bool _requireInspection = false;
   InspectionOrderType _inspectionOrderType = InspectionOrderType.atHome;
-  InspectionFeePayer _inspectionFeePayer = InspectionFeePayer.split5050;
   bool _buyerConsentZin = false;
   final TextEditingController _inspectionNoteCtrl = TextEditingController();
   String? _selectedCenterId;
@@ -56,7 +56,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
       extra: current,
     );
     if (selected != null) {
-      ref.read(selectedDeliveryAddressProvider.notifier).setAddress(selected);
+      await ref
+          .read(selectedDeliveryAddressProvider.notifier)
+          .setAddress(selected);
     }
   }
 
@@ -78,30 +80,53 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     final effectiveNegId = widget.negotiationId ?? currentNeg?.id;
     final hasNegotiation = currentNeg != null;
 
-    final quoteAsync = ref.watch(
-      shippingQuoteProvider((
-        postId: widget.postId,
-        negotiationId: effectiveNegId,
-      )),
-    );
-    final inspectionCentersAsync = _requireInspection
-        ? ref.watch(inspectionCentersProvider)
-        : null;
-    final inspectionQuoteParams = (
+    final shippingQuoteParams = (
       postId: widget.postId,
-      address: address,
-      orderType: _inspectionOrderType,
-      inspectionCenterId: _selectedCenterId,
       negotiationId: effectiveNegId,
     );
-    final inspectionQuoteAsync = _requireInspection
-        ? ref.watch(inspectionQuoteProvider(inspectionQuoteParams))
+    final quoteAsync = address.isValid
+        ? ref.watch(shippingQuoteProvider(shippingQuoteParams))
         : null;
+    final inspectionCentersAsync = _requireInspection
+        ? ref.watch(inspectionCentersProvider(widget.postId))
+        : null;
+    final quoteCenterId =
+        _selectedCenterId == null || _selectedCenterId == 'AUTO'
+        ? null
+        : _selectedCenterId;
+    final homeInspectionQuoteParams = (
+      postId: widget.postId,
+      address: address,
+      orderType: InspectionOrderType.atHome,
+      inspectionCenterId: null,
+      negotiationId: effectiveNegId,
+    );
+    final centerInspectionQuoteParams = (
+      postId: widget.postId,
+      address: address,
+      orderType: InspectionOrderType.atCenter,
+      inspectionCenterId: quoteCenterId,
+      negotiationId: effectiveNegId,
+    );
+    final homeInspectionQuoteAsync = _requireInspection && address.isValid
+        ? ref.watch(inspectionQuoteProvider(homeInspectionQuoteParams))
+        : null;
+    final centerInspectionQuoteAsync = _requireInspection && address.isValid
+        ? ref.watch(inspectionQuoteProvider(centerInspectionQuoteParams))
+        : null;
+    final centerInspectionQuote = centerInspectionQuoteAsync?.asData?.value;
+    final inspectionQuoteParams =
+        _inspectionOrderType == InspectionOrderType.atHome
+        ? homeInspectionQuoteParams
+        : centerInspectionQuoteParams;
+    final inspectionQuoteAsync =
+        _inspectionOrderType == InspectionOrderType.atHome
+        ? homeInspectionQuoteAsync
+        : centerInspectionQuoteAsync;
 
     final walletState = ref.watch(sellerWalletNotifierProvider);
     final walletBalance = walletState.wallet?.balance ?? 0.0;
     final checkoutState = ref.watch(checkoutNotifierProvider);
-    final inspectionSubState = ref.watch(inspectionSubmissionNotifierProvider);
 
     final currencyFormatter = NumberFormat.currency(
       locale: 'vi_VN',
@@ -155,7 +180,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             onPressed: () =>
                                 _openDeliveryAddressPicker(context, address),
                             child: Text(
-                              address.isValid ? 'Thay đổi' : 'Chọn địa chỉ',
+                              address.isValid ? 'Điều chỉnh' : 'Chọn địa chỉ',
                               style: const TextStyle(
                                 color: AppColors.primary,
                                 fontSize: 13,
@@ -182,6 +207,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           color: Colors.grey.shade700,
                         ),
                       ),
+                      if (address.isValid) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          'Đang dùng địa chỉ đã lưu. Chọn “Điều chỉnh” nếu bạn muốn đổi vị trí cho đơn này.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: Colors.grey.shade600,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -351,11 +386,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const Text(
-                                      'Kiểm Định Kỹ Thuật',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 14,
+                                    const Expanded(
+                                      child: Text(
+                                        'Kiểm Định Kỹ Thuật',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
                                       ),
                                     ),
                                     const SizedBox(width: 6),
@@ -442,7 +481,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                       child: Text(
                                         isLoading
                                             ? 'Đang tải báo giá kiểm định từ máy chủ…'
-                                            : 'Không thể tải báo giá kiểm định${error == null ? '.' : ': $error'} Không áp dụng phí ước tính.',
+                                            : '${_friendlyQuoteError(error, isInspection: true)} Không áp dụng phí ước tính.',
                                         style: const TextStyle(
                                           fontSize: 11,
                                           color: Color(0xFF92400E),
@@ -451,11 +490,35 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                     ),
                                     if (!isLoading)
                                       TextButton(
-                                        onPressed: () => ref.invalidate(
-                                          inspectionQuoteProvider(
-                                            inspectionQuoteParams,
-                                          ),
-                                        ),
+                                        onPressed: () {
+                                          final errorMessage =
+                                              error is AppException
+                                              ? error.message.toLowerCase()
+                                              : error
+                                                        ?.toString()
+                                                        .toLowerCase() ??
+                                                    '';
+                                          final selectedCenterUnavailable =
+                                              _inspectionOrderType ==
+                                                  InspectionOrderType
+                                                      .atCenter &&
+                                              _selectedCenterId != null &&
+                                              _selectedCenterId != 'AUTO' &&
+                                              errorMessage.contains(
+                                                'trung tâm đã chọn không khả dụng trong khu vực kho người bán',
+                                              );
+                                          if (selectedCenterUnavailable) {
+                                            setState(
+                                              () => _selectedCenterId = 'AUTO',
+                                            );
+                                          } else {
+                                            ref.invalidate(
+                                              inspectionQuoteProvider(
+                                                inspectionQuoteParams,
+                                              ),
+                                            );
+                                          }
+                                        },
                                         child: const Text('Thử lại'),
                                       ),
                                   ],
@@ -731,10 +794,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                   ),
                                                   const SizedBox(width: 8),
                                                   Text(
-                                                    currencyFormatter.format(
-                                                      inspQuote
-                                                          .atCenterTotalFee,
-                                                    ),
+                                                    centerInspectionQuote ==
+                                                            null
+                                                        ? (centerInspectionQuoteAsync
+                                                                      ?.hasError ==
+                                                                  true
+                                                              ? 'Chưa có giá'
+                                                              : 'Đang báo giá…')
+                                                        : currencyFormatter.format(
+                                                            centerInspectionQuote
+                                                                .atCenterTotalFee,
+                                                          ),
                                                     style: const TextStyle(
                                                       fontWeight:
                                                           FontWeight.bold,
@@ -762,8 +832,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                   data: (centers) {
                                                     if (centers.isEmpty)
                                                       return const SizedBox.shrink();
-                                                    if (_selectedCenterId ==
-                                                            null ||
+                                                    if (_selectedCenterId !=
+                                                            null &&
+                                                        _selectedCenterId !=
+                                                            'AUTO' &&
                                                         !centers.any(
                                                           (c) =>
                                                               c.id ==
@@ -777,10 +849,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                                 centers
                                                                     .isNotEmpty) {
                                                               setState(
-                                                                () => _selectedCenterId =
-                                                                    centers
-                                                                        .first
-                                                                        .id,
+                                                                () =>
+                                                                    _selectedCenterId =
+                                                                        'AUTO',
                                                               );
                                                             }
                                                           });
@@ -833,28 +904,38 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                               isDense: true,
                                                               value:
                                                                   _selectedCenterId ??
-                                                                  centers
-                                                                      .first
-                                                                      .id,
-                                                              items: centers
-                                                                  .map(
-                                                                    (
-                                                                      c,
-                                                                    ) => DropdownMenuItem(
-                                                                      value:
-                                                                          c.id,
-                                                                      child: Text(
-                                                                        '${c.name} (${c.city ?? "TP.HCM"})',
-                                                                        style: const TextStyle(
-                                                                          fontSize:
-                                                                              12,
-                                                                          fontWeight:
-                                                                              FontWeight.w600,
-                                                                        ),
+                                                                  'AUTO',
+                                                              items: [
+                                                                const DropdownMenuItem(
+                                                                  value: 'AUTO',
+                                                                  child: Text(
+                                                                    'Tự động (theo khu vực kho người bán)',
+                                                                    style: TextStyle(
+                                                                      fontSize:
+                                                                          12,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w600,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                                ...centers.map(
+                                                                  (
+                                                                    c,
+                                                                  ) => DropdownMenuItem(
+                                                                    value: c.id,
+                                                                    child: Text(
+                                                                      '${c.displayName} • ${c.city ?? "Khu vực chưa rõ"}',
+                                                                      style: const TextStyle(
+                                                                        fontSize:
+                                                                            12,
+                                                                        fontWeight:
+                                                                            FontWeight.w600,
                                                                       ),
                                                                     ),
-                                                                  )
-                                                                  .toList(),
+                                                                  ),
+                                                                ),
+                                                              ],
                                                               onChanged: (val) {
                                                                 if (val != null)
                                                                   setState(
@@ -936,10 +1017,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                           ),
                                                         ),
                                                         Text(
-                                                          currencyFormatter.format(
-                                                            inspQuote
-                                                                .shippingToCenterFee,
-                                                          ),
+                                                          centerInspectionQuote ==
+                                                                  null
+                                                              ? '—'
+                                                              : currencyFormatter.format(
+                                                                  centerInspectionQuote
+                                                                      .shippingToCenterFee,
+                                                                ),
                                                           style:
                                                               const TextStyle(
                                                                 fontSize: 10.5,
@@ -968,10 +1052,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                           ),
                                                         ),
                                                         Text(
-                                                          currencyFormatter.format(
-                                                            inspQuote
-                                                                .returnShippingReserveFee,
-                                                          ),
+                                                          centerInspectionQuote ==
+                                                                  null
+                                                              ? '—'
+                                                              : currencyFormatter.format(
+                                                                  centerInspectionQuote
+                                                                      .returnShippingReserveFee,
+                                                                ),
                                                           style:
                                                               const TextStyle(
                                                                 fontSize: 10.5,
@@ -1007,56 +1094,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                       ],
                                     ),
                                   ),
-                                ),
-                                const SizedBox(height: 16),
-
-                                // Cost Split Selection
-                                const Text(
-                                  '2. Chọn Tỉ Lệ Phân Chia Chi Phí:',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: Colors.black87,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-
-                                Column(
-                                  children: [
-                                    _buildFeeSplitOption(
-                                      type: InspectionFeePayer.split5050,
-                                      title: 'Chia đôi 50/50 (Khuyên dùng)',
-                                      description:
-                                          'Bạn và Người bán mỗi bên cọc 50%. Công bằng & đôi bên cùng có trách nhiệm.',
-                                      badgeText: 'Đề xuất',
-                                      shareAmount: inspQuote.getBuyerShare(
-                                        _inspectionOrderType,
-                                        InspectionFeePayer.split5050,
-                                      ),
-                                      formatter: currencyFormatter,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    _buildFeeSplitOption(
-                                      type: InspectionFeePayer.buyerPays,
-                                      title: 'Tôi chịu 100% chi phí',
-                                      description:
-                                          'Bạn chi trả toàn bộ phí kiểm định để được ưu tiên xử lý ngay.',
-                                      shareAmount: inspQuote.getBuyerShare(
-                                        _inspectionOrderType,
-                                        InspectionFeePayer.buyerPays,
-                                      ),
-                                      formatter: currencyFormatter,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    _buildFeeSplitOption(
-                                      type: InspectionFeePayer.sellerPays,
-                                      title: 'Người bán chịu 100% chi phí',
-                                      description:
-                                          'Bạn không cần cọc tiền kiểm định (0đ). Đơn chờ Người bán xác nhận đồng ý.',
-                                      shareAmount: 0.0,
-                                      formatter: currencyFormatter,
-                                    ),
-                                  ],
                                 ),
                                 const SizedBox(height: 16),
 
@@ -1181,31 +1218,54 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
                 // Payment Breakdown Card
                 if (!_requireInspection)
-                  quoteAsync.when(
-                    data: (quote) {
-                      final total = quote.productPrice + quote.shippingFee;
-                      final hasEnoughBalance = walletBalance >= total;
+                  Builder(
+                    builder: (context) {
+                      if (!address.isValid) {
+                        return _buildAddressErrorBox(address);
+                      }
+                      final quoteState = quoteAsync;
+                      if (quoteState == null) {
+                        return const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: CircularProgressIndicator(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        );
+                      }
+                      return quoteState.when(
+                        data: (quote) {
+                          final total = quote.productPrice + quote.shippingFee;
+                          final hasEnoughBalance = walletBalance >= total;
 
-                      return _buildStandardPaymentSection(
-                        context: context,
-                        quote: quote,
-                        total: total,
-                        hasEnoughBalance: hasEnoughBalance,
-                        walletBalance: walletBalance,
-                        currencyFormatter: currencyFormatter,
-                        checkoutState: checkoutState,
-                        effectiveNegId: effectiveNegId,
+                          return _buildStandardPaymentSection(
+                            context: context,
+                            quote: quote,
+                            total: total,
+                            hasEnoughBalance: hasEnoughBalance,
+                            walletBalance: walletBalance,
+                            currencyFormatter: currencyFormatter,
+                            checkoutState: checkoutState,
+                            effectiveNegId: effectiveNegId,
+                          );
+                        },
+                        loading: () => const Center(
+                          child: Padding(
+                            padding: EdgeInsets.all(24),
+                            child: CircularProgressIndicator(
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        ),
+                        error: (error, _) => _buildQuoteErrorBox(
+                          message: _friendlyQuoteError(error),
+                          onRetry: () => ref.invalidate(
+                            shippingQuoteProvider(shippingQuoteParams),
+                          ),
+                        ),
                       );
                     },
-                    loading: () => const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(24),
-                        child: CircularProgressIndicator(
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ),
-                    error: (e, _) => _buildAddressErrorBox(address),
                   )
                 else
                   Builder(
@@ -1218,21 +1278,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       }
                       return quoteState.when(
                         data: (inspQuote) {
-                          final buyerDeposit = inspQuote.getBuyerShare(
-                            _inspectionOrderType,
-                            _inspectionFeePayer,
-                          );
-                          final hasEnoughBalance =
-                              walletBalance >= buyerDeposit;
-                          return _buildInspectionPaymentSection(
+                          return _buildInspectionRequestSection(
                             context: context,
                             inspQuote: inspQuote,
-                            buyerDeposit: buyerDeposit,
                             productPrice: product.price,
-                            hasEnoughBalance: hasEnoughBalance,
-                            walletBalance: walletBalance,
                             currencyFormatter: currencyFormatter,
-                            inspectionSubState: inspectionSubState,
                             address: address,
                             effectiveNegId: effectiveNegId,
                           );
@@ -1241,25 +1291,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           padding: EdgeInsets.all(24),
                           child: Center(child: CircularProgressIndicator()),
                         ),
-                        error: (error, _) => Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'Chưa thể báo giá kiểm định: $error',
-                              style: const TextStyle(
-                                color: Colors.red,
-                                fontSize: 12,
-                              ),
-                            ),
-                            TextButton.icon(
-                              onPressed: () => ref.invalidate(
-                                inspectionQuoteProvider(inspectionQuoteParams),
-                              ),
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Thử báo giá lại'),
-                            ),
-                          ],
-                        ),
+                        // The inspection card above already shows a friendly
+                        // error and retry action; avoid repeating raw details here.
+                        error: (_, __) => const SizedBox.shrink(),
                       );
                     },
                   ),
@@ -1271,100 +1305,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
         error: (e, _) => Center(child: Text('Lỗi: $e')),
-      ),
-    );
-  }
-
-  Widget _buildFeeSplitOption({
-    required InspectionFeePayer type,
-    required String title,
-    required String description,
-    String? badgeText,
-    required double shareAmount,
-    required NumberFormat formatter,
-  }) {
-    final isSelected = _inspectionFeePayer == type;
-    return InkWell(
-      onTap: () => setState(() => _inspectionFeePayer = type),
-      borderRadius: BorderRadius.circular(10),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFF0FDFA) : const Color(0xFFFAFAFA),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected ? const Color(0xFF0D9488) : Colors.grey.shade300,
-            width: isSelected ? 1.5 : 1,
-          ),
-        ),
-        child: Row(
-          children: [
-            Radio<InspectionFeePayer>(
-              value: type,
-              groupValue: _inspectionFeePayer,
-              activeColor: const Color(0xFF0D9488),
-              onChanged: (val) => setState(() => _inspectionFeePayer = val!),
-            ),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 6,
-                    runSpacing: 2,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                      if (badgeText != null)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFCCFBF1),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            badgeText,
-                            style: const TextStyle(
-                              color: Color(0xFF0F766E),
-                              fontSize: 9,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    description,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              formatter.format(shareAmount),
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                color: isSelected ? const Color(0xFF0D9488) : Colors.black87,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1558,18 +1498,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     );
   }
 
-  Widget _buildInspectionPaymentSection({
+  Widget _buildInspectionRequestSection({
     required BuildContext context,
     required InspectionQuoteModel inspQuote,
-    required double buyerDeposit,
     required double productPrice,
-    required bool hasEnoughBalance,
-    required double walletBalance,
     required NumberFormat currencyFormatter,
-    required InspectionSubmissionState inspectionSubState,
     required DeliveryAddressModel address,
     String? effectiveNegId,
   }) {
+    final quoteIsValid = _inspectionOrderType == InspectionOrderType.atHome
+        ? inspQuote.isQuoteValidForAtHome
+        : inspQuote.isQuoteValidForAtCenter;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1593,7 +1533,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ),
                   SizedBox(width: 6),
                   Text(
-                    'Quy Trình Kiểm Định & Ký Quỹ 2 Bước',
+                    'Quy Trình Kiểm Định & Ký Quỹ',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 13,
@@ -1605,19 +1545,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               const SizedBox(height: 8),
               _buildStepItem(
                 '1',
-                'Ký quỹ phí kiểm định: ${currencyFormatter.format(buyerDeposit)} (Hạn 6h sau khi gửi).',
+                'Gửi yêu cầu và chờ Người bán phản hồi. Chưa cần thanh toán phí ở bước này.',
               ),
               const SizedBox(height: 4),
               _buildStepItem(
                 '2',
                 _inspectionOrderType == InspectionOrderType.atCenter
-                    ? 'Shipper lấy hàng chuyển về Hub SecondLife, kiểm tra bo mạch & linh kiện chuyên sâu.'
-                    : 'KTV SecondLife đến kiểm định, quay video bằng chứng & dán tem niêm phong.',
+                    ? 'Sau khi hai bên thống nhất và ký quỹ, shipper chuyển hàng đến Hub SecondLife để kiểm định.'
+                    : 'Sau khi hai bên thống nhất và ký quỹ, KTV đến kiểm định, quay video bằng chứng và dán tem niêm phong.',
               ),
               const SizedBox(height: 4),
               _buildStepItem(
                 '3',
-                'Nếu ĐẠT: Bạn thanh toán nốt tiền mua hàng (${currencyFormatter.format(productPrice)}) trong 6h.',
+                'Sau khi kiểm định ĐẠT: Bạn thanh toán nốt tiền mua hàng (${currencyFormatter.format(productPrice)}) trong 6h.',
               ),
               const SizedBox(height: 4),
               _buildStepItem(
@@ -1641,7 +1581,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'Khoản Cần Ký Quỹ Ngay',
+                'Chi Phí Kiểm Định Dự Kiến',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
               ),
               const SizedBox(height: 12),
@@ -1656,29 +1596,11 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    currencyFormatter.format(
-                      inspQuote.getTotalFee(_inspectionOrderType),
-                    ),
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Tỉ lệ bạn chịu (${_inspectionFeePayer.label})',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: Colors.black87,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    currencyFormatter.format(buyerDeposit),
+                    quoteIsValid
+                        ? currencyFormatter.format(
+                            inspQuote.getTotalFee(_inspectionOrderType),
+                          )
+                        : 'Chưa có báo giá',
                     style: const TextStyle(fontSize: 13),
                   ),
                 ],
@@ -1689,19 +1611,19 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Tiền cọc KĐ cần nộp ngay',
+                      'Phí kiểm định cần thanh toán lúc này',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 15,
+                        fontSize: 13,
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    currencyFormatter.format(buyerDeposit),
-                    style: const TextStyle(
+                  const Text(
+                    '0 đ',
+                    style: TextStyle(
                       fontWeight: FontWeight.bold,
-                      fontSize: 18,
+                      fontSize: 16,
                       color: Color(0xFF0D9488),
                     ),
                   ),
@@ -1712,46 +1634,44 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ),
         const SizedBox(height: 12),
 
-        // Payment Method Picker (only if deposit > 0)
-        if (buyerDeposit > 0) ...[
-          _buildPaymentMethodPicker(
-            walletBalance: walletBalance,
-            requiredAmount: buyerDeposit,
-            hasEnoughBalance: hasEnoughBalance,
-            currencyFormatter: currencyFormatter,
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFFFFFBEB),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: const Color(0xFFFDE68A)),
           ),
-          const SizedBox(height: 24),
-        ] else ...[
+          child: const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, size: 16, color: Color(0xFFB45309)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Bạn sẽ chọn phương án chia phí trong chat để gửi Người bán. Chưa thu phí ở bước này; chỉ ký quỹ sau khi Người bán phản hồi và hai bên thống nhất.',
+                  style: TextStyle(fontSize: 11.5, color: Color(0xFF78350F)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        if (!quoteIsValid) ...[
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: const Color(0xFFF3F4F6),
+              color: const Color(0xFFFEF2F2),
               borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFFECACA)),
             ),
-            child: const Row(
-              children: [
-                Icon(Icons.info_outline, size: 16, color: Colors.black54),
-                SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'Bạn chọn Người bán chịu 100% phí kiểm định. Bạn không cần thanh toán gì lúc này. Đơn kiểm định sẽ được gửi để Người bán phê duyệt & ký quỹ.',
-                    style: TextStyle(fontSize: 11.5, color: Colors.black87),
-                  ),
-                ),
-              ],
+            child: const Text(
+              'Chưa nhận được báo giá hợp lệ từ máy chủ. Hãy tải lại báo giá trước khi gửi yêu cầu kiểm định.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF991B1B)),
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 12),
         ],
-
-        if (inspectionSubState.errorMessage != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              inspectionSubState.errorMessage!,
-              style: const TextStyle(color: Colors.red, fontSize: 13),
-            ),
-          ),
 
         // Submit Button for Inspection
         ConstrainedBox(
@@ -1768,13 +1688,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
-            onPressed:
-                (inspectionSubState.isSubmitting ||
-                    (buyerDeposit > 0 &&
-                        _selectedPaymentMethod == 'WALLET' &&
-                        !hasEnoughBalance))
-                ? null
-                : () async {
+            onPressed: quoteIsValid
+                ? () async {
                     if (!_buyerConsentZin) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -1787,20 +1702,36 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       return;
                     }
 
+                    final inspectionCenterId =
+                        _inspectionOrderType == InspectionOrderType.atCenter
+                        ? (_selectedCenterId == null ||
+                                  _selectedCenterId == 'AUTO'
+                              ? inspQuote.centerId
+                              : _selectedCenterId)
+                        : null;
+                    final availableCenters = ref
+                        .read(inspectionCentersProvider(widget.postId))
+                        .asData
+                        ?.value;
+                    final selectedCenterName = inspectionCenterId == null
+                        ? null
+                        : availableCenters
+                              ?.where(
+                                (center) => center.id == inspectionCenterId,
+                              )
+                              .firstOrNull
+                              ?.name;
                     final req = InspectionBuyRequestModel(
                       postId: widget.postId,
                       orderType: _inspectionOrderType,
-                      feePayer: _inspectionFeePayer,
+                      feePayer: InspectionFeePayer.split5050,
                       buyerConsentZin: _buyerConsentZin,
                       buyerDeliveryAddress: address,
                       note: _inspectionNoteCtrl.text.trim().isEmpty
                           ? null
                           : _inspectionNoteCtrl.text.trim(),
                       negotiationId: effectiveNegId,
-                      inspectionCenterId:
-                          _inspectionOrderType == InspectionOrderType.atCenter
-                          ? (_selectedCenterId ?? inspQuote.centerId)
-                          : null,
+                      inspectionCenterId: inspectionCenterId,
                       expectedFeeProposalId: inspQuote.expectedFeeProposalId,
                       expectedChecklistTemplateId:
                           inspQuote.expectedChecklistTemplateId,
@@ -1808,109 +1739,23 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           inspQuote.inspectionShippingQuoteId,
                     );
 
-                    final createdOrder = await ref
-                        .read(inspectionSubmissionNotifierProvider.notifier)
-                        .submitInspection(req);
-
-                    if (createdOrder != null && context.mounted) {
-                      // If buyer needs to pay deposit and selected wallet
-                      if (buyerDeposit > 0 &&
-                          _selectedPaymentMethod == 'WALLET') {
-                        final paid = await ref
-                            .read(inspectionSubmissionNotifierProvider.notifier)
-                            .payInspectionFee(createdOrder.id);
-
-                        if (context.mounted) {
-                          showDialog(
-                            context: context,
-                            barrierDismissible: false,
-                            builder: (_) => AlertDialog(
-                              title: const Row(
-                                children: [
-                                  Icon(
-                                    Icons.check_circle,
-                                    color: Color(0xFF0D9488),
-                                  ),
-                                  SizedBox(width: 8),
-                                  Expanded(child: Text('Ký Quỹ Thành Công!')),
-                                ],
-                              ),
-                              content: Text(
-                                paid
-                                    ? 'Đã gửi yêu cầu kiểm định và trừ ${currencyFormatter.format(buyerDeposit)} tiền cọc từ Ví SecondLife.\n\nKỹ thuật viên sẽ sớm liên hệ Người bán để thực hiện kiểm định.'
-                                    : 'Đã gửi yêu cầu kiểm định #${createdOrder.id.substring(0, 8)}. Vui lòng thanh toán tiền cọc trong vòng 6 giờ tại mục Đơn Kiểm Định!',
-                              ),
-                              actions: [
-                                ElevatedButton(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFF0D9488),
-                                  ),
-                                  onPressed: () {
-                                    Navigator.pop(context);
-                                    context.go('/orders');
-                                  },
-                                  child: const Text(
-                                    'Xem Đơn Kiểm Định',
-                                    style: TextStyle(color: Colors.white),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
-                      } else {
-                        // Deposit is 0 or user will pay via VietQR / later
-                        showDialog(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) => AlertDialog(
-                            title: const Row(
-                              children: [
-                                Icon(
-                                  Icons.check_circle,
-                                  color: Color(0xFF0D9488),
-                                ),
-                                SizedBox(width: 8),
-                                Expanded(child: Text('Yêu Cầu Đã Gửi!')),
-                              ],
-                            ),
-                            content: Text(
-                              buyerDeposit > 0
-                                  ? 'Đơn kiểm định #${createdOrder.id.substring(0, 8)} đã được tạo thành công.\n\nBạn có 6 giờ để hoàn tất chuyển khoản tiền cọc (${currencyFormatter.format(buyerDeposit)}).'
-                                  : 'Đã gửi yêu cầu kiểm định cho Người bán (${createdOrder.sellerName}).\n\nNgười bán có thời gian phê duyệt và ký quỹ phí kiểm định.',
-                            ),
-                            actions: [
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF0D9488),
-                                ),
-                                onPressed: () {
-                                  Navigator.pop(context);
-                                  context.go('/orders');
-                                },
-                                child: const Text(
-                                  'Xem Đơn Kiểm Định',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-                    }
-                  },
-            child: inspectionSubState.isSubmitting
-                ? const CircularProgressIndicator(color: Colors.white)
-                : Text(
-                    buyerDeposit > 0
-                        ? 'Gửi Yêu Cầu & Cọc Phí KĐ (${currencyFormatter.format(buyerDeposit)})'
-                        : 'Gửi Yêu Cầu Kiểm Định Cho Người Bán (0₫)',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                    context.push(
+                      '/chat?postId=${Uri.encodeComponent(widget.postId)}',
+                      extra: InspectionProposalDraft(
+                        request: req,
+                        quote: inspQuote,
+                        centerName: selectedCenterName,
+                      ),
+                    );
+                  }
+                : null,
+            child: Text(
+              quoteIsValid
+                  ? 'Sang Chat Gửi Đề Xuất Kiểm Định'
+                  : 'Chưa thể gửi khi thiếu báo giá',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.bold),
+            ),
           ),
         ),
         const SizedBox(height: 30),
@@ -2265,6 +2110,88 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
               ),
               onPressed: () => _openDeliveryAddressPicker(context, address),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _friendlyQuoteError(Object? error, {bool isInspection = false}) {
+    final message = error is AppException ? error.message : error?.toString();
+    final statusCode = error is AppException ? error.statusCode : null;
+    final raw = (message ?? '').toLowerCase();
+    if (statusCode == 409) {
+      if (isInspection &&
+          raw.contains(
+            'trung tâm đã chọn không khả dụng trong khu vực kho người bán',
+          )) {
+        return 'Trung tâm này không phục vụ khu vực kho người bán. Hãy chọn “Tự động” hoặc chọn trung tâm khác.';
+      }
+      if (isInspection &&
+          raw.contains('chưa có trung tâm kiểm định đang hoạt động')) {
+        return 'Hiện chưa có trung tâm kiểm định phục vụ khu vực kho người bán. Vui lòng thử lại sau hoặc liên hệ hỗ trợ.';
+      }
+      return isInspection
+          ? 'Báo giá kiểm định vừa thay đổi hoặc hết hạn. Hãy tải lại báo giá trước khi tiếp tục.'
+          : 'Báo giá vận chuyển vừa hết hạn. Hãy tải lại báo giá trước khi đặt hàng.';
+    }
+    if ((statusCode != null && statusCode >= 500) ||
+        raw.contains('ngrok') ||
+        raw.contains('localhost:') ||
+        raw.contains('upstream web service') ||
+        raw.contains('err_ngrok')) {
+      return isInspection
+          ? 'Dịch vụ báo giá kiểm định hoặc vận chuyển đang tạm gián đoạn. Vui lòng thử lại sau ít phút.'
+          : 'Dịch vụ báo giá vận chuyển đang tạm gián đoạn. Vui lòng thử lại sau ít phút.';
+    }
+    if (message != null && message.isNotEmpty) return message;
+    return isInspection
+        ? 'Chưa thể tải báo giá kiểm định. Vui lòng kiểm tra kết nối và thử lại.'
+        : 'Chưa thể tải báo giá vận chuyển. Vui lòng kiểm tra kết nối và thử lại.';
+  }
+
+  Widget _buildQuoteErrorBox({
+    required String message,
+    required VoidCallback onRetry,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.info_outline_rounded, color: Color(0xFFB45309)),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Chưa thể tải báo giá',
+                  style: TextStyle(
+                    color: Color(0xFF78350F),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            message,
+            style: const TextStyle(color: Color(0xFF92400E), fontSize: 12),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Thử lại'),
             ),
           ),
         ],

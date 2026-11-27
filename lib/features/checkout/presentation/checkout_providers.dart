@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../wallet/presentation/wallet_providers.dart';
 import '../data/checkout_repository.dart';
 import '../domain/checkout_models.dart';
+import '../domain/checkout_request_ids.dart';
 
 final checkoutRepositoryProvider = Provider<CheckoutRepository>((ref) {
   final client = ref.watch(apiClientProvider);
@@ -11,9 +11,17 @@ final checkoutRepositoryProvider = Provider<CheckoutRepository>((ref) {
 });
 
 class SelectedDeliveryAddressNotifier extends Notifier<DeliveryAddressModel> {
+  int _restoreGeneration = 0;
+  int _selectionRevision = 0;
+
   @override
   DeliveryAddressModel build() {
     final user = ref.watch(authNotifierProvider).user;
+    final generation = ++_restoreGeneration;
+    final revision = _selectionRevision;
+    if (user != null && user.id.isNotEmpty) {
+      Future.microtask(() => _restoreAddress(user.id, generation, revision));
+    }
     return DeliveryAddressModel(
       name: user?.fullName ?? '',
       phone: user?.phone ?? '',
@@ -23,7 +31,78 @@ class SelectedDeliveryAddressNotifier extends Notifier<DeliveryAddressModel> {
     );
   }
 
-  void setAddress(DeliveryAddressModel address) => state = address;
+  Future<void> _restoreAddress(
+    String userId,
+    int generation,
+    int revision,
+  ) async {
+    Map<String, dynamic>? rawAddress;
+    final repository = ref.read(checkoutRepositoryProvider);
+    try {
+      final savedOnServer = await repository.getSavedDeliveryAddress();
+      if (savedOnServer != null &&
+          generation == _restoreGeneration &&
+          revision == _selectionRevision &&
+          !state.isValid) {
+        state = savedOnServer;
+        await ref
+            .read(secureStorageProvider)
+            .saveDeliveryAddress(
+              userId: userId,
+              address: savedOnServer.toJson(),
+            );
+        return;
+      }
+    } catch (_) {
+      // Fall back to the local copy if the account address cannot be loaded.
+    }
+    try {
+      rawAddress = await ref
+          .read(secureStorageProvider)
+          .getDeliveryAddress(userId);
+    } catch (_) {
+      return;
+    }
+    if (rawAddress == null ||
+        generation != _restoreGeneration ||
+        revision != _selectionRevision ||
+        state.isValid) {
+      return;
+    }
+    final savedAddress = DeliveryAddressModel.fromJson(rawAddress);
+    if (savedAddress.isValid) state = savedAddress;
+  }
+
+  Future<void> setAddress(DeliveryAddressModel address) async {
+    _selectionRevision++;
+    final revision = _selectionRevision;
+    state = address;
+    final userId = ref.read(authNotifierProvider).user?.id;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      await ref
+          .read(secureStorageProvider)
+          .saveDeliveryAddress(userId: userId, address: address.toJson());
+    } catch (_) {
+      // Keep the selected address usable in this session if secure storage fails.
+    }
+    try {
+      final savedOnServer = await ref
+          .read(checkoutRepositoryProvider)
+          .saveDeliveryAddress(address);
+      if (_selectionRevision == revision) {
+        state = savedOnServer;
+        await ref
+            .read(secureStorageProvider)
+            .saveDeliveryAddress(
+              userId: userId,
+              address: savedOnServer.toJson(),
+            );
+      }
+    } catch (_) {
+      // The locally saved address remains available when the network is unavailable.
+    }
+  }
 }
 
 final selectedDeliveryAddressProvider =
@@ -74,6 +153,8 @@ final checkoutNotifierProvider =
     NotifierProvider<CheckoutNotifier, CheckoutState>(CheckoutNotifier.new);
 
 class CheckoutNotifier extends Notifier<CheckoutState> {
+  final CheckoutRequestIds _requestIds = CheckoutRequestIds();
+
   @override
   CheckoutState build() => const CheckoutState();
 
@@ -86,7 +167,12 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       final repo = ref.read(checkoutRepositoryProvider);
-      final requestId = const Uuid().v4();
+      final requestId = _requestIds.forOrder(
+        postId: postId,
+        shippingQuoteId: shippingQuoteId,
+        negotiationId: negotiationId,
+        paymentMethod: paymentMethod,
+      );
 
       final request = CreateOrderRequestModel(
         postId: postId,
@@ -97,16 +183,17 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       );
 
       final result = await repo.createOrder(request);
-      final orderId =
-          result['id']?.toString() ??
-          result['orderId']?.toString() ??
-          'order-created';
+      final orderId = (result['id'] ?? result['orderId'])?.toString().trim();
+      if (orderId == null || orderId.isEmpty) {
+        throw StateError('Máy chủ không trả về mã đơn hàng.');
+      }
 
       // Refresh wallet balance after escrow payment deduction if wallet was used
       if (paymentMethod == 'WALLET') {
         ref.invalidate(sellerWalletNotifierProvider);
       }
 
+      _requestIds.clear();
       state = state.copyWith(isSubmitting: false, successOrderId: orderId);
       return orderId;
     } catch (e) {

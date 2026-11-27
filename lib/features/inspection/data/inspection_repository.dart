@@ -26,15 +26,18 @@ class InspectionRepository {
   }
 
   /// GET /api/v1/inspection/centers
-  Future<List<InspectionCenterModel>> getInspectionCenters() async {
+  Future<List<InspectionCenterModel>> getInspectionCenters({
+    required String postId,
+  }) async {
     try {
       final response = await _client.get<dynamic>(
         ApiEndpoints.inspectionCenters,
+        queryParameters: {'postId': postId},
       );
       final list = _extractList(response.data);
       return list
           .map(InspectionCenterModel.fromJson)
-          .where((c) => c.shippingAddressConfigured)
+          .where((center) => center.shippingAddressConfigured)
           .toList();
     } on DioException catch (e) {
       throw AppException.fromDioError(e);
@@ -66,11 +69,7 @@ class InspectionRepository {
         'buyerLongitude': address.longitude,
         'buyerAddress': {
           'name': address.name,
-          'recipientName': address.name,
           'phone': address.phone,
-          'phoneNumber': address.phone,
-          'address': address.address,
-          'detailAddress': address.address,
           'latitude': address.latitude,
           'longitude': address.longitude,
         },
@@ -126,6 +125,7 @@ class InspectionRepository {
     String orderId, {
     required String action, // ACCEPT, REJECT, COUNTER
     String? counterFeePayer,
+    int? counterBuyerFeePercent,
     bool? buyerConsentZin,
     String? note,
   }) async {
@@ -133,6 +133,9 @@ class InspectionRepository {
       final payload = <String, dynamic>{'action': action};
       if (counterFeePayer != null && counterFeePayer.isNotEmpty) {
         payload['counterFeePayer'] = counterFeePayer;
+      }
+      if (counterBuyerFeePercent != null) {
+        payload['counterBuyerFeePercent'] = counterBuyerFeePercent;
       }
       if (buyerConsentZin != null) {
         payload['buyerConsentZin'] = buyerConsentZin;
@@ -241,14 +244,7 @@ class InspectionRepository {
       if (deliveryAddress != null) {
         payload['deliveryAddress'] = {
           'name': deliveryAddress.name,
-          'recipientName': deliveryAddress.name,
           'phone': deliveryAddress.phone,
-          'phoneNumber': deliveryAddress.phone,
-          'address': deliveryAddress.address,
-          'detailAddress': deliveryAddress.address,
-          'province': 'TP. Hồ Chí Minh',
-          'district': 'Thủ Đức',
-          'ward': 'Linh Trung',
           'latitude': deliveryAddress.latitude,
           'longitude': deliveryAddress.longitude,
         };
@@ -288,22 +284,6 @@ class InspectionRepository {
       throw AppException.fromDioError(e);
     } catch (e) {
       throw AppException(message: 'Không thể gửi quyết định từ chối mua: $e');
-    }
-  }
-
-  /// POST /api/v1/inspector/orders/{orderId}/appointment/accept-counter
-  Future<InspectionOrderModel> acceptCounterAppointment(String orderId) async {
-    try {
-      final response = await _client.post(
-        '/api/v1/inspector/orders/$orderId/appointment/accept-counter',
-      );
-      final raw = response.data;
-      final data = (raw is Map && raw.containsKey('data')) ? raw['data'] : raw;
-      return InspectionOrderModel.fromJson(data as Map<String, dynamic>);
-    } on DioException catch (e) {
-      throw AppException.fromDioError(e);
-    } catch (e) {
-      throw AppException(message: 'Không thể chấp nhận lịch hẹn đề xuất: $e');
     }
   }
 }

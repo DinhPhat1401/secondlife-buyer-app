@@ -13,11 +13,11 @@ final inspectionRepositoryProvider = Provider<InspectionRepository>((ref) {
   return InspectionRepository(client);
 });
 
-final inspectionCentersProvider =
-    FutureProvider.autoDispose<List<InspectionCenterModel>>((ref) async {
-  final repo = ref.watch(inspectionRepositoryProvider);
-  return repo.getInspectionCenters();
-});
+final inspectionCentersProvider = FutureProvider.autoDispose
+    .family<List<InspectionCenterModel>, String>((ref, postId) async {
+      final repo = ref.watch(inspectionRepositoryProvider);
+      return repo.getInspectionCenters(postId: postId);
+    });
 
 typedef InspectionQuoteParams = ({
   String postId,
@@ -28,28 +28,34 @@ typedef InspectionQuoteParams = ({
 });
 
 final inspectionQuoteProvider =
-    FutureProvider.family<InspectionQuoteModel, InspectionQuoteParams>((ref, arg) async {
-  final repo = ref.watch(inspectionRepositoryProvider);
-  return repo.getQuote(
-    postId: arg.postId,
-    address: arg.address,
-    orderType: arg.orderType,
-    inspectionCenterId: arg.inspectionCenterId,
-    negotiationId: arg.negotiationId,
-  );
-});
+    FutureProvider.family<InspectionQuoteModel, InspectionQuoteParams>((
+      ref,
+      arg,
+    ) async {
+      final repo = ref.watch(inspectionRepositoryProvider);
+      return repo.getQuote(
+        postId: arg.postId,
+        address: arg.address,
+        orderType: arg.orderType,
+        inspectionCenterId: arg.inspectionCenterId,
+        negotiationId: arg.negotiationId,
+      );
+    });
 
 final myBuyerInspectionOrdersProvider =
     FutureProvider.autoDispose<List<InspectionOrderModel>>((ref) async {
-  final repo = ref.watch(inspectionRepositoryProvider);
-  return repo.getMyBuyerInspectionOrders();
-});
+      final repo = ref.watch(inspectionRepositoryProvider);
+      return repo.getMyBuyerInspectionOrders();
+    });
 
 final inspectionOrderShipmentsProvider =
-    FutureProvider.family<List<ShipmentTrackingModel>, String>((ref, inspectionOrderId) async {
-  final repo = ref.watch(shipmentRepositoryProvider);
-  return repo.getInspectionShipments(inspectionOrderId);
-});
+    FutureProvider.family<List<ShipmentTrackingModel>, String>((
+      ref,
+      inspectionOrderId,
+    ) async {
+      final repo = ref.watch(shipmentRepositoryProvider);
+      return repo.getInspectionShipments(inspectionOrderId);
+    });
 
 class InspectionSubmissionState {
   final bool isSubmitting;
@@ -75,13 +81,13 @@ class InspectionSubmissionState {
   }
 }
 
-class InspectionSubmissionNotifier
-    extends Notifier<InspectionSubmissionState> {
+class InspectionSubmissionNotifier extends Notifier<InspectionSubmissionState> {
   @override
   InspectionSubmissionState build() => const InspectionSubmissionState();
 
   Future<InspectionOrderModel?> submitInspection(
-      InspectionBuyRequestModel request) async {
+    InspectionBuyRequestModel request,
+  ) async {
     state = state.copyWith(isSubmitting: true, errorMessage: null);
     try {
       final repo = ref.read(inspectionRepositoryProvider);
@@ -94,8 +100,9 @@ class InspectionSubmissionNotifier
       return null;
     } catch (e) {
       state = state.copyWith(
-          isSubmitting: false,
-          errorMessage: 'Lỗi gửi yêu cầu kiểm định: $e');
+        isSubmitting: false,
+        errorMessage: 'Lỗi gửi yêu cầu kiểm định: $e',
+      );
       return null;
     }
   }
@@ -114,7 +121,9 @@ class InspectionSubmissionNotifier
       return false;
     } catch (e) {
       state = state.copyWith(
-          isSubmitting: false, errorMessage: 'Lỗi ký quỹ phí kiểm định: $e');
+        isSubmitting: false,
+        errorMessage: 'Lỗi ký quỹ phí kiểm định: $e',
+      );
       return false;
     }
   }
@@ -123,6 +132,7 @@ class InspectionSubmissionNotifier
     String orderId, {
     required String action,
     String? counterFeePayer,
+    int? counterBuyerFeePercent,
     bool? buyerConsentZin,
     String? note,
   }) async {
@@ -133,6 +143,7 @@ class InspectionSubmissionNotifier
         orderId,
         action: action,
         counterFeePayer: counterFeePayer,
+        counterBuyerFeePercent: counterBuyerFeePercent,
         buyerConsentZin: buyerConsentZin,
         note: note,
       );
@@ -144,8 +155,9 @@ class InspectionSubmissionNotifier
       return false;
     } catch (e) {
       state = state.copyWith(
-          isSubmitting: false,
-          errorMessage: 'Lỗi phản hồi đề xuất chia phí: $e');
+        isSubmitting: false,
+        errorMessage: 'Lỗi phản hồi đề xuất chia phí: $e',
+      );
       return false;
     }
   }
@@ -176,8 +188,9 @@ class InspectionSubmissionNotifier
       return false;
     } catch (e) {
       state = state.copyWith(
-          isSubmitting: false,
-          errorMessage: 'Lỗi hoàn tất thanh toán mua hàng: $e');
+        isSubmitting: false,
+        errorMessage: 'Lỗi hoàn tất thanh toán mua hàng: $e',
+      );
       return false;
     }
   }
@@ -195,27 +208,9 @@ class InspectionSubmissionNotifier
       return false;
     } catch (e) {
       state = state.copyWith(
-          isSubmitting: false,
-          errorMessage: 'Lỗi gửi yêu cầu từ chối mua: $e');
-      return false;
-    }
-  }
-
-  Future<bool> acceptCounterAppointment(String orderId) async {
-    state = state.copyWith(isSubmitting: true, errorMessage: null);
-    try {
-      final repo = ref.read(inspectionRepositoryProvider);
-      await repo.acceptCounterAppointment(orderId);
-      ref.invalidate(myBuyerInspectionOrdersProvider);
-      state = state.copyWith(isSubmitting: false);
-      return true;
-    } on AppException catch (e) {
-      state = state.copyWith(isSubmitting: false, errorMessage: e.message);
-      return false;
-    } catch (e) {
-      state = state.copyWith(
-          isSubmitting: false,
-          errorMessage: 'Lỗi chấp nhận lịch hẹn đề xuất: $e');
+        isSubmitting: false,
+        errorMessage: 'Lỗi gửi yêu cầu từ chối mua: $e',
+      );
       return false;
     }
   }
@@ -223,4 +218,5 @@ class InspectionSubmissionNotifier
 
 final inspectionSubmissionNotifierProvider =
     NotifierProvider<InspectionSubmissionNotifier, InspectionSubmissionState>(
-        InspectionSubmissionNotifier.new);
+      InspectionSubmissionNotifier.new,
+    );

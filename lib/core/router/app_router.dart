@@ -20,6 +20,7 @@ import '../../features/chat/domain/chat_models.dart';
 import '../../features/chat/presentation/screens/chat_inbox_screen.dart';
 import '../../features/chat/presentation/screens/chat_conversation_screen.dart';
 import '../../features/chat/presentation/screens/chat_post_resolver_screen.dart';
+import '../../features/inspection/domain/inspection_models.dart';
 import '../../features/negotiations/presentation/screens/buyer_negotiations_screen.dart';
 import '../../features/reports/presentation/buyer_disputes_screen.dart';
 
@@ -37,6 +38,8 @@ class RouterNotifier extends ChangeNotifier {
 
     final authState = _ref.read(authNotifierProvider);
     final isAuth = authState.isAuthenticated;
+    final user = authState.user;
+    final isUnauthorized = state.matchedLocation == '/unauthorized';
     final isLoggingIn =
         state.matchedLocation == '/login' ||
         state.matchedLocation == '/register' ||
@@ -51,6 +54,12 @@ class RouterNotifier extends ChangeNotifier {
 
     if (!isAuth && !isLoggingIn && !isPublicRoute) {
       return '/login';
+    }
+
+    if (isUnauthorized) return null;
+
+    if (isAuth && !isLoggingIn && !isPublicRoute && !(user?.isBuyer ?? false)) {
+      return '/unauthorized';
     }
 
     if (isAuth && isLoggingIn) {
@@ -92,6 +101,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/forgot-password',
         builder: (context, state) => const PasswordRecoveryScreen(),
+      ),
+      GoRoute(
+        path: '/unauthorized',
+        builder: (context, state) => const Scaffold(
+          body: SafeArea(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Tài khoản này không có quyền sử dụng ứng dụng người mua.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
       GoRoute(
         path: '/disputes',
@@ -193,7 +218,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final postId = state.uri.queryParameters['postId'];
           final roomId = state.uri.queryParameters['roomId'];
-          return ChatPostResolverScreen(postId: postId, roomId: roomId);
+          return ChatPostResolverScreen(
+            postId: postId,
+            roomId: roomId,
+            initialInspectionDraft: state.extra is InspectionProposalDraft
+                ? state.extra as InspectionProposalDraft
+                : null,
+          );
         },
       ),
       GoRoute(

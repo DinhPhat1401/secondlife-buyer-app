@@ -9,25 +9,25 @@ import '../wallet_providers.dart';
 class WithdrawalRequestSheet extends ConsumerStatefulWidget {
   final double availableBalance;
 
-  const WithdrawalRequestSheet({
-    super.key,
-    required this.availableBalance,
-  });
+  const WithdrawalRequestSheet({super.key, required this.availableBalance});
 
   static Future<bool?> show(BuildContext context, double availableBalance) {
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => WithdrawalRequestSheet(availableBalance: availableBalance),
+      builder: (ctx) =>
+          WithdrawalRequestSheet(availableBalance: availableBalance),
     );
   }
 
   @override
-  ConsumerState<WithdrawalRequestSheet> createState() => _WithdrawalRequestSheetState();
+  ConsumerState<WithdrawalRequestSheet> createState() =>
+      _WithdrawalRequestSheetState();
 }
 
-class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet> {
+class _WithdrawalRequestSheetState
+    extends ConsumerState<WithdrawalRequestSheet> {
   final _formKey = GlobalKey<FormState>();
   final _amountController = TextEditingController();
   final _accountNumberController = TextEditingController();
@@ -45,7 +45,9 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
   }
 
   void _setAmount(double amount) {
-    final target = amount > widget.availableBalance ? widget.availableBalance : amount;
+    final target = amount > widget.availableBalance
+        ? widget.availableBalance
+        : amount;
     _amountController.text = target.toInt().toString();
     setState(() => _customError = null);
   }
@@ -53,7 +55,10 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
   @override
   Widget build(BuildContext context) {
     final walletState = ref.watch(sellerWalletNotifierProvider);
-    final currencyFormatter = NumberFormat.currency(locale: 'vi_VN', symbol: 'đ');
+    final currencyFormatter = NumberFormat.currency(
+      locale: 'vi_VN',
+      symbol: 'đ',
+    );
 
     return Container(
       padding: EdgeInsets.only(
@@ -82,7 +87,10 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                     style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close, color: AppColors.textSecondary),
+                    icon: const Icon(
+                      Icons.close,
+                      color: AppColors.textSecondary,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
@@ -101,7 +109,10 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                   children: [
                     const Text(
                       'Số dư khả dụng:',
-                      style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                     Text(
                       currencyFormatter.format(widget.availableBalance),
@@ -127,9 +138,17 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
                   hintText: 'Tối thiểu 50.000 đ',
-                  prefixIcon: const Icon(Icons.monetization_on_outlined, color: AppColors.primary),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  prefixIcon: const Icon(
+                    Icons.monetization_on_outlined,
+                    color: AppColors.primary,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) {
@@ -159,11 +178,21 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                     onPressed: () => _setAmount(500000),
                   ),
                   ActionChip(
-                    label: const Text('1 Triệu', style: TextStyle(fontSize: 12)),
+                    label: const Text(
+                      '1 Triệu',
+                      style: TextStyle(fontSize: 12),
+                    ),
                     onPressed: () => _setAmount(1000000),
                   ),
                   ActionChip(
-                    label: const Text('Rút tất cả', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                    label: const Text(
+                      'Rút tất cả',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.primary,
+                      ),
+                    ),
                     onPressed: () => _setAmount(widget.availableBalance),
                   ),
                 ],
@@ -176,16 +205,30 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<SupportedBank>(
-                value: _selectedBank,
+                initialValue: _selectedBank,
+                isExpanded: true,
+                menuMaxHeight: MediaQuery.sizeOf(context).height * 0.55,
                 decoration: InputDecoration(
-                  prefixIcon: const Icon(Icons.account_balance_outlined, color: AppColors.primary),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  prefixIcon: const Icon(
+                    Icons.account_balance_outlined,
+                    color: AppColors.primary,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
                 items: SupportedBank.list.map((bank) {
                   return DropdownMenuItem(
                     value: bank,
-                    child: Text('${bank.shortName} - ${bank.name} (${bank.code})', overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      '${bank.shortName} - ${bank.name} (${bank.code})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   );
                 }).toList(),
                 onChanged: (val) {
@@ -205,9 +248,17 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
                   hintText: 'Nhập số tài khoản nhận tiền',
-                  prefixIcon: const Icon(Icons.credit_card_outlined, color: AppColors.textSecondary),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  prefixIcon: const Icon(
+                    Icons.credit_card_outlined,
+                    color: AppColors.textSecondary,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().length < 6) {
@@ -228,9 +279,17 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                 textCapitalization: TextCapitalization.characters,
                 decoration: InputDecoration(
                   hintText: 'VD: NGUYEN VAN A',
-                  prefixIcon: const Icon(Icons.person_outline, color: AppColors.textSecondary),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  prefixIcon: const Icon(
+                    Icons.person_outline,
+                    color: AppColors.textSecondary,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                 ),
                 validator: (val) {
                   if (val == null || val.trim().isEmpty) {
@@ -241,7 +300,10 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
               ),
               if (_customError != null) ...[
                 const SizedBox(height: 12),
-                Text(_customError!, style: const TextStyle(color: AppColors.error, fontSize: 12)),
+                Text(
+                  _customError!,
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                ),
               ],
               const SizedBox(height: 24),
               // Submit button
@@ -250,28 +312,36 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
                   elevation: 2,
                 ),
                 onPressed: walletState.isSubmittingWithdrawal
                     ? null
                     : () async {
                         if (_formKey.currentState?.validate() != true) return;
-                        final amount = double.parse(_amountController.text.trim());
+                        final amount = double.parse(
+                          _amountController.text.trim(),
+                        );
                         final success = await ref
                             .read(sellerWalletNotifierProvider.notifier)
                             .requestWithdrawal(
                               amount: amount,
                               bankCode: _selectedBank.code,
-                              accountNumber: _accountNumberController.text.trim(),
-                              accountHolderName: _accountHolderController.text.trim(),
+                              accountNumber: _accountNumberController.text
+                                  .trim(),
+                              accountHolderName: _accountHolderController.text
+                                  .trim(),
                             );
                         if (mounted) {
                           if (success) {
                             Navigator.pop(context, true);
                           } else {
                             setState(() {
-                              _customError = walletState.errorMessage ?? 'Gửi yêu cầu thất bại.';
+                              _customError =
+                                  walletState.errorMessage ??
+                                  'Gửi yêu cầu thất bại.';
                             });
                           }
                         }
@@ -280,11 +350,17 @@ class _WithdrawalRequestSheetState extends ConsumerState<WithdrawalRequestSheet>
                     ? const SizedBox(
                         height: 20,
                         width: 20,
-                        child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
                       )
                     : const Text(
                         'Xác Nhận Rút Tiền',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
               ),
             ],

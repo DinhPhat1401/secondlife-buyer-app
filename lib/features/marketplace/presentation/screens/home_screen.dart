@@ -5,7 +5,9 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/responsive/responsive.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/address_formatter.dart';
+import '../../../auth/presentation/auth_providers.dart';
 import '../../../catalog/presentation/catalog_providers.dart';
+import '../../../checkout/domain/checkout_models.dart';
 import '../../../checkout/presentation/checkout_providers.dart';
 import '../../../notifications/presentation/notification_providers.dart';
 import '../../domain/marketplace_models.dart';
@@ -21,6 +23,72 @@ class HomeScreen extends ConsumerStatefulWidget {
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   final _searchController = TextEditingController();
   String? _selectedCategory;
+  bool _addressReminderShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkDeliveryAddress();
+    });
+  }
+
+  Future<void> _checkDeliveryAddress() async {
+    final user = ref.read(authNotifierProvider).user;
+    if (user == null || user.id.isEmpty) return;
+    final notifier = ref.read(selectedDeliveryAddressProvider.notifier);
+    if (ref.read(selectedDeliveryAddressProvider).isValid) return;
+
+    DeliveryAddressModel? saved;
+    try {
+      saved = await ref.read(checkoutRepositoryProvider).getSavedDeliveryAddress();
+    } catch (_) {
+      // Check the account-scoped local copy when the API is temporarily unavailable.
+    }
+    if (saved == null) {
+      try {
+        final raw = await ref.read(secureStorageProvider).getDeliveryAddress(user.id);
+        if (raw != null) saved = DeliveryAddressModel.fromJson(raw);
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    if (saved?.isValid == true) {
+      await notifier.setAddress(saved!);
+      return;
+    }
+    if (_addressReminderShown) return;
+    _addressReminderShown = true;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Chưa có địa chỉ nhận hàng'),
+        content: const Text(
+          'Hãy lưu địa chỉ nhận hàng để hệ thống báo phí vận chuyển chính xác. '
+          'Bạn có thể cập nhật ngay hoặc tiếp tục xem sản phẩm và bổ sung trước khi thanh toán.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Để sau'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              final selected = await context.push<DeliveryAddressModel>(
+                '/checkout/address',
+                extra: ref.read(selectedDeliveryAddressProvider),
+              );
+              if (!mounted || selected?.isValid != true) return;
+              await notifier.setAddress(selected!);
+              if (dialogContext.mounted) Navigator.of(dialogContext).pop();
+            },
+            icon: const Icon(Icons.location_on_outlined),
+            label: const Text('Cập nhật địa chỉ'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -440,26 +508,34 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: Row(
-                      children: [
-                        const Text(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final title = const Text(
                           'Sản Phẩm Đang Bán',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFF1E293B),
                           ),
-                        ),
-                        const Spacer(),
-                        Text(
+                        );
+                        final shippingLabel = Text(
                           'Lalamove Ship Siêu Tốc',
                           style: TextStyle(
                             fontSize: 12,
                             color: Colors.orange.shade800,
                             fontWeight: FontWeight.w600,
                           ),
-                        ),
-                      ],
+                        );
+                        if (constraints.maxWidth < 380) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [title, shippingLabel],
+                          );
+                        }
+                        return Row(
+                          children: [title, const Spacer(), shippingLabel],
+                        );
+                      },
                     ),
                   ),
                 ),

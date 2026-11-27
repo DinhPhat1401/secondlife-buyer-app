@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -9,15 +11,20 @@ import '../chat_providers.dart';
 import '../../../negotiations/domain/negotiation_model.dart';
 import '../../../negotiations/presentation/negotiation_providers.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
+import '../../../inspection/domain/inspection_models.dart';
+import '../../../inspection/presentation/inspection_providers.dart';
+import '../widgets/inspection_proposal_composer_dialog.dart';
 
 class ChatConversationScreen extends ConsumerStatefulWidget {
   final String roomId;
   final ChatRoomModel? room;
+  final InspectionProposalDraft? initialInspectionDraft;
 
   const ChatConversationScreen({
     super.key,
     required this.roomId,
     this.room,
+    this.initialInspectionDraft,
   });
 
   @override
@@ -28,6 +35,9 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   bool _isSending = false;
+  bool _didOpenInspectionDraft = false;
+  bool _inspectionDraftSubmitted = false;
+  InspectionProposalDraft? _inspectionDraft;
 
   final NumberFormat _currencyFormatter =
       NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
@@ -35,10 +45,83 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
   @override
   void initState() {
     super.initState();
-    Future.microtask(() {
-      ref.read(chatMessagesNotifierProvider.notifier).fetchMessages(widget.roomId);
+    _inspectionDraft = widget.initialInspectionDraft;
+    Future.microtask(() async {
+      await ref.read(chatMessagesNotifierProvider.notifier).fetchMessages(widget.roomId);
       ref.read(buyerNegotiationsNotifierProvider.notifier).fetchNegotiations();
+      if (widget.initialInspectionDraft != null) {
+        _openInspectionProposal(widget.initialInspectionDraft!);
+      }
     });
+  }
+
+  Future<void> _openInspectionProposal(InspectionProposalDraft draft) async {
+    if (_didOpenInspectionDraft || !mounted) return;
+    _didOpenInspectionDraft = true;
+    final order = await showDialog<InspectionOrderModel>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => InspectionProposalComposerDialog(
+        draft: draft,
+        onSubmit: (request) async {
+          final created = await ref
+              .read(inspectionSubmissionNotifierProvider.notifier)
+              .submitInspection(request);
+          if (created == null) {
+            final error = ref.read(inspectionSubmissionNotifierProvider).errorMessage;
+            throw Exception(error ?? 'Không thể gửi đề xuất kiểm định.');
+          }
+          return created;
+        },
+      ),
+    );
+    _didOpenInspectionDraft = false;
+
+    if (order == null) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _inspectionDraftSubmitted = true;
+      _inspectionDraft = InspectionProposalDraft(
+        request: draft.request.copyWith(feePayer: order.feePayer),
+        quote: draft.quote,
+        centerName: draft.centerName,
+      );
+    });
+    final estimatedFee = draft.quote.getTotalFee(order.orderType);
+    final systemPayload = <String, dynamic>{
+      'type': 'INSPECTION_PROPOSAL',
+      'orderId': order.id,
+      'status': 'WAITING_SELLER_APPROVAL',
+      'orderStatus': order.status,
+      'method': order.orderType.code,
+      'feeSplit': order.feePayer.code,
+      'feePayer': order.feePayer.code,
+      'buyerFeeShare': order.buyerFeeShare,
+      'sellerFeeShare': order.sellerFeeShare,
+      'estimatedFeeVnd': estimatedFee,
+      'centerId': draft.request.inspectionCenterId,
+      'centerName': draft.centerName,
+      'proposedByRole': 'buyer',
+    };
+    final messages = ref.read(chatMessagesNotifierProvider.notifier);
+    final systemSent = await messages.sendMessage(
+      widget.roomId,
+      'SYSTEM: ${jsonEncode(systemPayload)}',
+    );
+    final summary = 'Mình đề xuất kiểm định ${order.orderType == InspectionOrderType.atHome ? 'tại nhà người bán' : 'tại Hub'} với tổng phí dự kiến ${_currencyFormatter.format(estimatedFee)}; phương án chia phí: ${order.feePayer.label}. Mình chưa thanh toán, nhờ bạn xem và phản hồi giúp nhé.';
+    final summarySent = await messages.sendMessage(widget.roomId, summary);
+    if (mounted) {
+      if (!systemSent || !summarySent) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Đề xuất đã tạo nhưng chưa gửi đủ nội dung vào chat. Vui lòng tải lại tin nhắn.')),
+        );
+        messages.fetchMessages(widget.roomId);
+      } else {
+        _scrollToBottom();
+      }
+    }
   }
 
   @override
@@ -1040,6 +1123,16 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
               tooltip: 'Đề xuất giá',
               onPressed: () => _openMakeOfferDialog(),
             ),
+            if (_inspectionDraft != null)
+              TextButton.icon(
+                onPressed: () => _openInspectionProposal(_inspectionDraft!),
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF0D9488),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                icon: const Icon(Icons.verified_user_outlined, size: 19),
+                label: Text(_inspectionDraftSubmitted ? 'Gửi lại' : 'Kiểm định'),
+              ),
             Expanded(
               child: Container(
                 decoration: BoxDecoration(

@@ -4,16 +4,19 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/chat_repository.dart';
 import '../../domain/chat_models.dart';
+import '../../../inspection/domain/inspection_models.dart';
 import 'chat_conversation_screen.dart';
 
 class ChatPostResolverScreen extends ConsumerStatefulWidget {
   final String? postId;
   final String? roomId;
+  final InspectionProposalDraft? initialInspectionDraft;
 
   const ChatPostResolverScreen({
     super.key,
     this.postId,
     this.roomId,
+    this.initialInspectionDraft,
   });
 
   @override
@@ -140,6 +143,7 @@ class _ChatPostResolverScreenState extends ConsumerState<ChatPostResolverScreen>
     return ChatConversationScreen(
       roomId: roomId,
       room: _resolvedRoom,
+      initialInspectionDraft: widget.initialInspectionDraft,
     );
   }
 }

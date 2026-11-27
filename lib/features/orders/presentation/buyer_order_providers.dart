@@ -13,12 +13,14 @@ class BuyerOrdersState {
   final String? errorMessage;
   final List<BuyerOrderModel> orders;
   final OrderStatus? filterStatus;
+  final String searchQuery;
 
   const BuyerOrdersState({
     this.isLoading = false,
     this.errorMessage,
     this.orders = const [],
     this.filterStatus,
+    this.searchQuery = '',
   });
 
   BuyerOrdersState copyWith({
@@ -26,6 +28,7 @@ class BuyerOrdersState {
     String? errorMessage,
     List<BuyerOrderModel>? orders,
     OrderStatus? filterStatus,
+    String? searchQuery,
     bool clearFilter = false,
   }) {
     return BuyerOrdersState(
@@ -33,23 +36,34 @@ class BuyerOrdersState {
       errorMessage: errorMessage,
       orders: orders ?? this.orders,
       filterStatus: clearFilter ? null : (filterStatus ?? this.filterStatus),
+      searchQuery: searchQuery ?? this.searchQuery,
     );
   }
 
   List<BuyerOrderModel> get filteredOrders {
-    if (filterStatus == null) return orders;
-    if (filterStatus == OrderStatus.pending) {
-      return orders.where((o) =>
-          o.status == OrderStatus.pending ||
-          o.status == OrderStatus.confirmed ||
-          o.status == OrderStatus.unknown).toList();
+    Iterable<BuyerOrderModel> result = orders;
+    if (filterStatus != null) {
+      if (filterStatus == OrderStatus.pending) {
+        result = result.where((o) =>
+            o.status == OrderStatus.pending ||
+            o.status == OrderStatus.confirmed ||
+            o.status == OrderStatus.unknown);
+      } else if (filterStatus == OrderStatus.cancelled) {
+        result = result.where((o) =>
+            o.status == OrderStatus.cancelled ||
+            o.status == OrderStatus.expired);
+      } else {
+        result = result.where((o) => o.status == filterStatus);
+      }
     }
-    if (filterStatus == OrderStatus.cancelled) {
-      return orders.where((o) =>
-          o.status == OrderStatus.cancelled ||
-          o.status == OrderStatus.expired).toList();
+    final q = searchQuery.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      result = result.where((o) =>
+          o.postTitle.toLowerCase().contains(q) ||
+          o.id.toLowerCase().contains(q) ||
+          o.sellerName.toLowerCase().contains(q));
     }
-    return orders.where((o) => o.status == filterStatus).toList();
+    return result.toList();
   }
 }
 
@@ -69,14 +83,23 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
 
   BuyerOrderRepository get _repo => ref.read(buyerOrderRepositoryProvider);
 
-  Future<void> fetchOrders() async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+  Future<void> fetchOrders({String? query}) async {
+    final activeQuery = query ?? state.searchQuery;
+    state = state.copyWith(
+      isLoading: true,
+      errorMessage: null,
+      searchQuery: activeQuery,
+    );
     try {
-      final list = await _repo.getBuyerOrders();
+      final list = await _repo.getBuyerOrders(query: activeQuery);
       state = state.copyWith(isLoading: false, orders: list);
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
     }
+  }
+
+  void setSearchQuery(String query) {
+    state = state.copyWith(searchQuery: query);
   }
 
   void setFilter(OrderStatus? status) {

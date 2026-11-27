@@ -23,7 +23,7 @@ class MockBuyerOrdersNotifier extends BuyerOrdersNotifier {
       const BuyerOrdersState(isLoading: false, orders: []);
 
   @override
-  Future<void> fetchOrders() async {}
+  Future<void> fetchOrders({String? query}) async {}
 }
 
 class MockSellerWalletNotifier extends SellerWalletNotifier {

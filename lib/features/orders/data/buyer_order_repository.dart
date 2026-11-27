@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/error_handler.dart';
 import '../domain/order_models.dart';
 
@@ -8,7 +9,37 @@ class BuyerOrderRepository {
 
   BuyerOrderRepository(this._client);
 
-  Future<List<BuyerOrderModel>> getBuyerOrders({int page = 0, int size = 20}) async {
+  Future<List<BuyerOrderModel>> getBuyerOrders({
+    String query = '',
+    int page = 0,
+    int size = 20,
+  }) async {
+    try {
+      // Prefer unified Order Feed API (supports search query q & orderReturn)
+      final feedRes = await _client.get(
+        ApiEndpoints.ordersFeed,
+        queryParameters: {
+          'perspective': 'buyer',
+          'filter': 'all',
+          'q': query.trim(),
+          'page': page,
+          'size': size,
+        },
+      );
+      final raw = feedRes.data;
+      final data = (raw is Map && raw.containsKey('data')) ? raw['data'] : raw;
+      if (data is Map && data['items'] is List) {
+        final items = data['items'] as List;
+        return items
+            .whereType<Map<String, dynamic>>()
+            .where((e) => e['order'] is Map<String, dynamic>)
+            .map(BuyerOrderModel.fromFeedItem)
+            .toList();
+      }
+    } catch (_) {
+      // Fallback to legacy /api/v1/orders/buyer endpoint below
+    }
+
     try {
       final response = await _client.get('/api/v1/orders/buyer?page=$page&size=$size');
       final raw = response.data;

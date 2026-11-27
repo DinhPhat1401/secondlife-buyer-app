@@ -29,14 +29,35 @@ class UserModel {
     this.certificationTitle,
   });
 
-  bool get isSeller => roles.contains('SELLER');
-  bool get isInspector => roles.contains('INSPECTOR');
-  bool get isAdmin => roles.contains('ADMIN');
+  static String _normalizeRole(String role) => role
+      .trim()
+      .toUpperCase()
+      .replaceFirst(RegExp(r'^ROLE_'), '')
+      .replaceFirst(RegExp(r'^HUB_INSPECTOR$'), 'INSPECTOR');
 
-  factory UserModel.fromJson(Map<String, dynamic> json, {List<String>? roles, List<String>? permissions}) {
+  bool hasRole(String role) =>
+      roles.any((value) => _normalizeRole(value) == role);
+
+  bool get isSeller => hasRole('SELLER');
+  bool get isBuyer => isSeller || hasRole('BUYER');
+  bool get isInspector => hasRole('INSPECTOR');
+  bool get isAdmin => hasRole('ADMIN');
+  bool get isInternal =>
+      isInspector ||
+      isAdmin ||
+      hasRole('STAFF') ||
+      hasRole('INSPECTION_CENTER');
+
+  factory UserModel.fromJson(
+    Map<String, dynamic> json, {
+    List<String>? roles,
+    List<String>? permissions,
+  }) {
     // Backend may return user summary directly or nested in auth response
-    final userMap = json['user'] is Map<String, dynamic> ? json['user'] as Map<String, dynamic> : json;
-    
+    final userMap = json['user'] is Map<String, dynamic>
+        ? json['user'] as Map<String, dynamic>
+        : json;
+
     return UserModel(
       id: userMap['id']?.toString() ?? '',
       email: userMap['email'] ?? '',
@@ -45,8 +66,18 @@ class UserModel {
       avatarUrl: userMap['avatarUrl'],
       accountStatus: userMap['accountStatus'] ?? 'ACTIVE',
       emailVerified: userMap['emailVerified'] as bool? ?? false,
-      roles: (json['roles'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? roles ?? [],
-      permissions: (json['permissions'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? permissions ?? [],
+      roles:
+          (json['roles'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          roles ??
+          [],
+      permissions:
+          (json['permissions'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          permissions ??
+          [],
       badgeCode: userMap['badgeCode']?.toString(),
       stationHubId: userMap['stationHubId']?.toString(),
       stationHubName: userMap['stationHubName']?.toString(),
