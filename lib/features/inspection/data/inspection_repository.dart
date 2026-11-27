@@ -225,6 +225,20 @@ class InspectionRepository {
     }
   }
 
+  Future<void> updatePurchaseDeliveryAddress(
+    String orderId,
+    DeliveryAddressModel address,
+  ) async {
+    try {
+      await _client.dio.put(
+        '/api/v1/inspection/orders/$orderId/delivery-address',
+        data: address.toJson(),
+      );
+    } on DioException catch (e) {
+      throw AppException.fromDioError(e);
+    }
+  }
+
   /// POST /api/v1/inspection/orders/{orderId}/confirm-purchase
   Future<InspectionOrderModel> confirmFinalPurchase(
     String orderId, {
@@ -242,12 +256,7 @@ class InspectionRepository {
         payload['shippingQuoteId'] = shippingQuoteId;
       }
       if (deliveryAddress != null) {
-        payload['deliveryAddress'] = {
-          'name': deliveryAddress.name,
-          'phone': deliveryAddress.phone,
-          'latitude': deliveryAddress.latitude,
-          'longitude': deliveryAddress.longitude,
-        };
+        payload['deliveryAddress'] = deliveryAddress.toJson();
       }
 
       final response = await _client.post(

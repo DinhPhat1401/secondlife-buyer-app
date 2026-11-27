@@ -34,7 +34,10 @@ class _WithdrawalRequestSheetState
   final _accountHolderController = TextEditingController();
 
   SupportedBank _selectedBank = SupportedBank.list.first;
+  String _manualBank = '';
+  String get _bankName => _selectedBank.code == 'MANUAL' ? _manualBank : _selectedBank.shortName;
   String? _customError;
+  String? _pendingWithdrawalKey;
 
   @override
   void dispose() {
@@ -104,8 +107,8 @@ class _WithdrawalRequestSheetState
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: AppColors.primary.withOpacity(0.2)),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
                   children: [
                     const Text(
                       'Số dư khả dụng:',
@@ -125,6 +128,8 @@ class _WithdrawalRequestSheetState
                   ],
                 ),
               ),
+              const SizedBox(height: 10),
+              const Text('Review is expected within 1-3 business days.', style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               const SizedBox(height: 16),
               // Amount Input
               const Text(
@@ -137,7 +142,7 @@ class _WithdrawalRequestSheetState
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 decoration: InputDecoration(
-                  hintText: 'Tối thiểu 50.000 đ',
+                  hintText: 'Tối thiểu 10.000 đ',
                   prefixIcon: const Icon(
                     Icons.monetization_on_outlined,
                     color: AppColors.primary,
@@ -155,8 +160,8 @@ class _WithdrawalRequestSheetState
                     return 'Vui lòng nhập số tiền cần rút';
                   }
                   final amount = double.tryParse(val) ?? 0.0;
-                  if (amount < 50000) {
-                    return 'Số tiền rút tối thiểu là 50.000 đ';
+                  if (amount < 10000) {
+                    return 'Số tiền rút tối thiểu là 10.000 đ';
                   }
                   if (amount > widget.availableBalance) {
                     return 'Số tiền vượt quá số dư khả dụng (${currencyFormatter.format(widget.availableBalance)})';
@@ -175,7 +180,7 @@ class _WithdrawalRequestSheetState
                   ),
                   ActionChip(
                     label: const Text('500k', style: TextStyle(fontSize: 12)),
-                    onPressed: () => _setAmount(500000),
+                    onPressed: () => _setAmount(100000),
                   ),
                   ActionChip(
                     label: const Text(
@@ -204,38 +209,22 @@ class _WithdrawalRequestSheetState
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
-              DropdownButtonFormField<SupportedBank>(
-                initialValue: _selectedBank,
-                isExpanded: true,
-                menuMaxHeight: MediaQuery.sizeOf(context).height * 0.55,
-                decoration: InputDecoration(
-                  prefixIcon: const Icon(
-                    Icons.account_balance_outlined,
-                    color: AppColors.primary,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 12,
-                  ),
-                ),
-                items: SupportedBank.list.map((bank) {
-                  return DropdownMenuItem(
-                    value: bank,
-                    child: Text(
-                      '${bank.shortName} - ${bank.name} (${bank.code})',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) setState(() => _selectedBank = val);
-                },
+              DropdownMenu<SupportedBank>(
+                expandedInsets: EdgeInsets.zero,
+                enableFilter: true,
+                requestFocusOnTap: true,
+                initialSelection: _selectedBank,
+                dropdownMenuEntries: SupportedBank.list.map((b) => DropdownMenuEntry(
+                  value: b, label: '${b.shortName} · ${b.code}',
+                )).toList(),
+                onSelected: (b) { if (b != null) setState(() { _selectedBank = b; _pendingWithdrawalKey = null; }); },
               ),
-              const SizedBox(height: 14),
+              if (_selectedBank.code == 'MANUAL')
+                TextFormField(
+                  decoration: const InputDecoration(labelText: 'Tên ngân hàng nhận'),
+                  onChanged: (value) { _manualBank = value.trim(); _pendingWithdrawalKey = null; },
+                  validator: (value) => value == null || value.trim().isEmpty ? 'Nhập tên ngân hàng' : null,
+                ),              const SizedBox(height: 14),
               // Account Number
               const Text(
                 'Số tài khoản ngân hàng',
@@ -321,21 +310,39 @@ class _WithdrawalRequestSheetState
                     ? null
                     : () async {
                         if (_formKey.currentState?.validate() != true) return;
-                        final amount = double.parse(
-                          _amountController.text.trim(),
+                        final amount = double.parse(_amountController.text.trim());
+                        final confirmation = await ref
+                            .read(walletRepositoryProvider)
+                            .getWithdrawalBankConfirmation();
+                        final confirmed = await showDialog<bool>(
+                          context: context,
+                          builder: (dialogContext) => AlertDialog(
+                            title: const Text('Confirm bank details'),
+                            content: Text('${confirmation['text']}\n\nBank: $_bankName\nAccount: ${_accountNumberController.text.trim()}\nName: ${_accountHolderController.text.trim().toUpperCase()}'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Back to edit')),
+                              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirm details')),
+                            ],
+                          ),
                         );
+                        if (confirmed != true || !mounted) return;
+                        _pendingWithdrawalKey ??= DateTime.now().microsecondsSinceEpoch.toString();
                         final success = await ref
                             .read(sellerWalletNotifierProvider.notifier)
                             .requestWithdrawal(
                               amount: amount,
                               bankCode: _selectedBank.code,
+                              bankName: _bankName,
                               accountNumber: _accountNumberController.text
                                   .trim(),
                               accountHolderName: _accountHolderController.text
                                   .trim(),
+                              idempotencyKey: _pendingWithdrawalKey!,
+                              warningVersion: confirmation['version'] ?? '',
                             );
                         if (mounted) {
                           if (success) {
+                            _pendingWithdrawalKey = null;
                             Navigator.pop(context, true);
                           } else {
                             setState(() {

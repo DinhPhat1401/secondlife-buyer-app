@@ -565,11 +565,17 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
 
   void _showPassedPurchaseDecisionDialog(
     BuildContext context,
-    InspectionOrderModel order,
-  ) {
-    final buyerAddress = ref.read(selectedDeliveryAddressProvider);
+    InspectionOrderModel order, {
+    DeliveryAddressModel? selectedAddress,
+  }) {
+    final orderAddress = order.buyerDeliveryAddress;
+    final DeliveryAddressModel buyerAddress = selectedAddress ??
+        (orderAddress != null && orderAddress.isValid
+            ? orderAddress
+            : ref.read(selectedDeliveryAddressProvider));
     final checkoutRepo = ref.read(checkoutRepositoryProvider);
     bool isLoadingQuote = true;
+    bool quoteRequested = false;
     String? quoteError;
     ShippingQuoteModel? finalQuote;
 
@@ -579,7 +585,8 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) {
-          if (isLoadingQuote && buyerAddress.isValid) {
+          if (isLoadingQuote && buyerAddress.isValid && !quoteRequested) {
+            quoteRequested = true;
             checkoutRepo
                 .getShippingQuote(postId: order.postId, address: buyerAddress)
                 .then((q) {
@@ -706,26 +713,52 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                       ],
                     ),
                   ),
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(buyerAddress.isValid
+                        ? buyerAddress.address
+                        : 'Chưa chọn địa chỉ nhận hàng'),
+                    subtitle: buyerAddress.isValid
+                        ? Text('${buyerAddress.name} · ${buyerAddress.phone}')
+                        : null,
+                    trailing: const Icon(Icons.edit_location_alt_outlined),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      final selected = await context.push<DeliveryAddressModel>(
+                        '/checkout/address',
+                        extra: buyerAddress,
+                      );
+                      if (!context.mounted) return;
+                      var effectiveAddress = buyerAddress;
+                      if (selected != null && selected.isValid) {
+                        try {
+                          await ref.read(inspectionRepositoryProvider)
+                              .updatePurchaseDeliveryAddress(order.id, selected);
+                          effectiveAddress = selected;
+                        } catch (_) {
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text(
+                              'Không thể cập nhật địa chỉ nhận hàng cho đơn này.',
+                            )),
+                          );
+                        }
+                      }
+                      if (context.mounted) {
+                        _showPassedPurchaseDecisionDialog(
+                          context,
+                          order,
+                          selectedAddress: effectiveAddress,
+                        );
+                      }
+                    },
+                  ),
                   if (quoteError != null) ...[
                     const SizedBox(height: 10),
                     Text(
                       quoteError!,
                       style: const TextStyle(color: Colors.red, fontSize: 12),
                     ),
-                    if (!buyerAddress.isValid)
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: TextButton(
-                          onPressed: () {
-                            Navigator.pop(ctx);
-                            context.push(
-                              '/checkout/address',
-                              extra: buyerAddress,
-                            );
-                          },
-                          child: const Text('Chọn địa chỉ giao hàng'),
-                        ),
-                      ),
                     if (buyerAddress.isValid)
                       Align(
                         alignment: Alignment.centerRight,
@@ -734,6 +767,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                             finalQuote = null;
                             quoteError = null;
                             isLoadingQuote = true;
+                            quoteRequested = false;
                           }),
                           child: const Text('Thử lại báo giá'),
                         ),
@@ -1619,7 +1653,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  order.status.label,
+                  order.hasActiveDispute ? 'Đang khiếu nại' : order.status.label,
                   style: TextStyle(
                     color: statusColor,
                     fontSize: 11,
@@ -1793,7 +1827,9 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
-                  onPressed: () => _showConfirmDeliveryDialog(context, order),
+                  onPressed: order.hasActiveDispute
+                      ? null
+                      : () => _showConfirmDeliveryDialog(context, order),
                   child: const Text(
                     'Đã nhận hàng',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),

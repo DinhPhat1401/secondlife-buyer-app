@@ -1,4 +1,4 @@
-﻿import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../data/wallet_repository.dart';
 import '../domain/wallet_models.dart';
@@ -86,39 +86,33 @@ class SellerWalletNotifier extends Notifier<SellerWalletState> {
     required String bankCode,
     required String accountNumber,
     required String accountHolderName,
+    required String bankName,
+    required String idempotencyKey,
+    required String warningVersion,
   }) async {
-    if (state.wallet != null && amount > state.wallet!.balance) {
-      state = state.copyWith(errorMessage: 'Sá»‘ dÆ° kháº£ dá»¥ng trong vÃ­ khÃ´ng Ä‘á»§ Ä‘á»ƒ rÃºt sá»‘ tiá»n nÃ y.');
+    if (amount < 10000) {
+      state = state.copyWith(errorMessage: 'Minimum withdrawal is 10,000 VND.');
       return false;
     }
-
+    if (state.wallet != null && amount > state.wallet!.balance) {
+      state = state.copyWith(errorMessage: 'Available balance is insufficient.');
+      return false;
+    }
     state = state.copyWith(isSubmittingWithdrawal: true, errorMessage: null);
     try {
-      final newWd = await _repository.requestWithdrawal(
+      await _repository.requestWithdrawal(
         amount: amount,
         bankCode: bankCode,
         accountNumber: accountNumber,
         accountHolderName: accountHolderName,
+        bankName: bankName,
+        idempotencyKey: idempotencyKey,
+        warningVersion: warningVersion,
       );
-
-      // Optimistically update wallet balance and withdrawal list
-      final currentBal = state.wallet?.balance ?? 0.0;
-      final updatedWallet = state.wallet != null
-          ? SellerWalletModel(
-              id: state.wallet!.id,
-              userId: state.wallet!.userId,
-              balance: (currentBal - amount).clamp(0.0, double.infinity),
-              pendingBalance: state.wallet!.pendingBalance,
-              totalWithdrawn: state.wallet!.totalWithdrawn + amount,
-              updatedAt: DateTime.now(),
-            )
-          : null;
-
+      await loadWalletData();
       state = state.copyWith(
         isSubmittingWithdrawal: false,
-        wallet: updatedWallet,
-        withdrawals: [newWd, ...state.withdrawals],
-        successMessage: 'ÄÃ£ gá»­i yÃªu cáº§u rÃºt tiá»n thÃ nh cÃ´ng! Tiá»n sáº½ vá» tÃ i khoáº£n sau 1-2 giá» lÃ m viá»‡c.',
+        successMessage: 'Withdrawal request sent. Staff is expected to process it within 1-3 business days.',
       );
       return true;
     } catch (e) {
@@ -128,6 +122,19 @@ class SellerWalletNotifier extends Notifier<SellerWalletState> {
       );
       return false;
     }
+  }
+
+  Future<bool> reportWithdrawalIssue({required String withdrawalId, required String type, required String description}) async {
+    try {
+      await _repository.reportWithdrawalIssue(withdrawalId: withdrawalId, type: type, description: description);
+      await loadWalletData();
+      return true;
+    } catch (_) { return false; }
+  }
+
+  Future<bool> cancelWithdrawal(String withdrawalId) async {
+    try { await _repository.cancelWithdrawal(withdrawalId); await loadWalletData(); return true; }
+    catch (_) { return false; }
   }
 }
 

@@ -41,13 +41,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     DeliveryAddressModel? saved;
     try {
-      saved = await ref.read(checkoutRepositoryProvider).getSavedDeliveryAddress();
+      saved = await ref
+          .read(checkoutRepositoryProvider)
+          .getSavedDeliveryAddress();
     } catch (_) {
       // Check the account-scoped local copy when the API is temporarily unavailable.
     }
     if (saved == null) {
       try {
-        final raw = await ref.read(secureStorageProvider).getDeliveryAddress(user.id);
+        final raw = await ref
+            .read(secureStorageProvider)
+            .getDeliveryAddress(user.id);
         if (raw != null) saved = DeliveryAddressModel.fromJson(raw);
       } catch (_) {}
     }
@@ -594,19 +598,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       ),
                     ),
                   ),
-                  error: (e, _) => SliverFillRemaining(
+                  error: (_, _) => SliverFillRemaining(
                     child: Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text('Lỗi kết nối: $e'),
-                          const SizedBox(height: 12),
-                          ElevatedButton(
-                            onPressed: () =>
-                                ref.invalidate(marketplacePostsProvider),
-                            child: const Text('Thử lại'),
-                          ),
-                        ],
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.cloud_off_outlined,
+                              size: 48,
+                              color: Colors.grey.shade500,
+                            ),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Không thể tải danh sách sản phẩm',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF1E293B),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Vui lòng kiểm tra kết nối mạng rồi thử lại.',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(color: Colors.grey.shade600),
+                            ),
+                            const SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: () =>
+                                  ref.invalidate(marketplacePostsProvider),
+                              child: const Text('Thử lại'),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

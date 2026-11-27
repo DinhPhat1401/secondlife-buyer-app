@@ -1,5 +1,8 @@
-﻿import 'package:secondlife_app_buyer/core/network/api_client.dart';
+import 'package:dio/dio.dart';
+import 'package:secondlife_app_buyer/core/network/api_client.dart';
+import 'package:dio/dio.dart';
 import 'package:secondlife_app_buyer/core/network/api_endpoints.dart';
+import 'package:dio/dio.dart';
 import 'package:secondlife_app_buyer/core/network/error_handler.dart';
 import '../domain/wallet_models.dart';
 
@@ -77,6 +80,9 @@ class WalletRepository {
     required String bankCode,
     required String accountNumber,
     required String accountHolderName,
+    required String bankName,
+    required String idempotencyKey,
+    required String warningVersion,
   }) async {
     final response = await client.post<Map<String, dynamic>>(
       ApiEndpoints.walletWithdrawals,
@@ -85,7 +91,13 @@ class WalletRepository {
         'bankCode': bankCode,
         'accountNumber': accountNumber,
         'accountHolderName': accountHolderName.toUpperCase().trim(),
+        'bankName': bankName,
       },
+      options: Options(headers: {
+        'Idempotency-Key': idempotencyKey,
+        'X-Bank-Info-Confirmed': 'true',
+        'X-Bank-Info-Warning-Version': warningVersion,
+      }),
     );
     final data = response.data;
     if (data == null) {
@@ -93,6 +105,27 @@ class WalletRepository {
     }
     final payload = data['data'] ?? data;
     return WalletWithdrawalModel.fromJson(payload as Map<String, dynamic>);
+  }
+
+  Future<void> reportWithdrawalIssue({required String withdrawalId, required String type, required String description}) async {
+    await client.post<Map<String, dynamic>>(
+      '${ApiEndpoints.walletWithdrawals}/$withdrawalId/disputes',
+      data: {'type': type, 'description': description},
+    );
+  }
+
+  Future<Map<String, String>> getWithdrawalBankConfirmation() async {
+    final response = await client.get<Map<String, dynamic>>(ApiEndpoints.walletWithdrawalBankConfirmation);
+    final payload = response.data?['data'] ?? response.data ?? {};
+    return {'version': payload['version']?.toString() ?? '', 'text': payload['text']?.toString() ?? ''};
+  }
+
+  Future<void> confirmReceipt(String id) async {
+    await client.post<Map<String, dynamic>>('${ApiEndpoints.walletWithdrawals}/$id/received');
+  }
+
+  Future<void> cancelWithdrawal(String withdrawalId) async {
+    await client.post<Map<String, dynamic>>('${ApiEndpoints.walletWithdrawals}/$withdrawalId/cancel');
   }
 
   Future<Map<String, dynamic>> createDepositRequest(double amount) async {

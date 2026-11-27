@@ -141,6 +141,7 @@ class BuyerOrderModel {
   final double totalAmount;
   final OrderStatus status;
   final String? escrowStatus;
+  final bool hasActiveDispute;
   final bool hasInspection;
   final String? shipmentId;
   final String? createdAt;
@@ -168,6 +169,7 @@ class BuyerOrderModel {
     required this.totalAmount,
     required this.status,
     this.escrowStatus,
+    this.hasActiveDispute = false,
     this.hasInspection = false,
     this.shipmentId,
     this.createdAt,
@@ -228,6 +230,7 @@ class BuyerOrderModel {
       totalAmount: total,
       status: OrderStatus.fromString(json['status']?.toString() ?? json['orderStatus']?.toString()),
       escrowStatus: json['escrowStatus']?.toString(),
+      hasActiveDispute: json['hasActiveDispute'] == true,
       hasInspection: json['hasInspection'] == true,
       shipmentId: json['shipmentId']?.toString(),
       createdAt: json['createdAt']?.toString(),
@@ -254,6 +257,7 @@ class BuyerOrderModel {
     if (feedItem['postImageUrl'] != null) {
       orderJson['postImageUrl'] = feedItem['postImageUrl'];
     }
+    orderJson['hasActiveDispute'] = feedItem['hasActiveDispute'] ?? orderJson['hasActiveDispute'];
     if (feedItem['orderReturn'] != null) {
       orderJson['orderReturn'] = feedItem['orderReturn'];
     }

@@ -228,10 +228,55 @@ class _DeliveryAddressPickerScreenState
     );
   }
 
+  Future<void> _pickSavedAddress() async {
+    try {
+      final addresses =
+          await ref.read(checkoutRepositoryProvider).getDeliveryAddresses();
+      if (!mounted) return;
+      if (addresses.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Bạn chưa lưu địa chỉ nhận hàng.')),
+        );
+        return;
+      }
+      final selection = await showModalBottomSheet<DeliveryAddressModel>(
+        context: context,
+        useSafeArea: true,
+        builder: (sheetContext) => ListView(
+          shrinkWrap: true,
+          children: [
+            for (final row in addresses)
+              ListTile(
+                title: Text(row.address.address),
+                subtitle: Text('${row.address.name} · ${row.address.phone}'),
+                leading: Icon(row.isDefault ? Icons.home : Icons.place_outlined),
+                onTap: () => Navigator.pop(sheetContext, row.address),
+              ),
+          ],
+        ),
+      );
+      if (mounted && selection != null) Navigator.pop(context, selection);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Không thể tải danh bạ địa chỉ.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Địa chỉ nhận hàng')),
+      appBar: AppBar(
+        title: const Text('Địa chỉ nhận hàng'),
+        actions: [
+          IconButton(
+            tooltip: 'Chọn địa chỉ đã lưu',
+            onPressed: _pickSavedAddress,
+            icon: const Icon(Icons.bookmark_outline),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(

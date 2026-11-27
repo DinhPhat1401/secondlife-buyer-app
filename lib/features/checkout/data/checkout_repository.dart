@@ -67,7 +67,37 @@ class CheckoutRepository {
     }
   }
 
+  Future<List<({String id, DeliveryAddressModel address, bool isDefault})>>
+  getDeliveryAddresses() async {
+    final response = await _client.dio.get(ApiEndpoints.buyerDeliveryAddresses);
+    final raw = response.data;
+    final data = raw is Map ? raw['data'] : raw;
+    if (data is! List) {
+      throw AppException(message: 'Không thể đọc danh bạ địa chỉ.');
+    }
+    return data.whereType<Map>().map((row) {
+      return (
+        id: row['id']?.toString() ?? '',
+        address: _fromAddressBook(row),
+        isDefault: row['isDefault'] == true,
+      );
+    }).where((entry) => entry.id.isNotEmpty && entry.address.isValid).toList();
+  }
+
+  DeliveryAddressModel _fromAddressBook(Map row) =>
+      DeliveryAddressModel.fromJson({
+        ...Map<String, dynamic>.from(row),
+        'address': row['streetAddress'],
+      });
+
   Future<DeliveryAddressModel?> getSavedDeliveryAddress() async {
+    try {
+      final addresses = await getDeliveryAddresses();
+      final preferred = addresses.where((row) => row.isDefault).firstOrNull;
+      return preferred?.address ?? addresses.firstOrNull?.address;
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) throw AppException.fromDio(e);
+    }
     try {
       final response = await _client.dio.get(
         ApiEndpoints.shippingDeliveryAddress,
@@ -87,6 +117,36 @@ class CheckoutRepository {
   Future<DeliveryAddressModel> saveDeliveryAddress(
     DeliveryAddressModel address,
   ) async {
+    try {
+      final addresses = await getDeliveryAddresses();
+      final existing = addresses.where((entry) {
+        final saved = entry.address;
+        return saved.name == address.name && saved.phone == address.phone &&
+            saved.address == address.address && saved.latitude == address.latitude &&
+            saved.longitude == address.longitude;
+      }).firstOrNull;
+      if (existing?.isDefault == true) return existing!.address;
+
+      final base = ApiEndpoints.buyerDeliveryAddresses;
+      final response = existing == null
+          ? await _client.dio.post(base, data: {
+              'name': address.name,
+              'phone': address.phone,
+              'streetAddress': address.address,
+              'latitude': address.latitude,
+              'longitude': address.longitude,
+              'isDefault': true,
+            })
+          : await _client.dio.put('$base/${Uri.encodeComponent(existing.id)}/default');
+      final raw = response.data;
+      final data = raw is Map ? (raw['data'] ?? raw) : null;
+      if (data is! Map) {
+        throw AppException(message: 'Máy chủ không trả về địa chỉ đã lưu.');
+      }
+      return _fromAddressBook(data);
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) throw AppException.fromDio(e);
+    }
     try {
       final response = await _client.dio.put(
         ApiEndpoints.shippingDeliveryAddress,

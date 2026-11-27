@@ -513,6 +513,7 @@ class InspectionOrderModel {
   final DateTime? finalPaymentPaidAt;
   final double? finalItemPrice;
   final double? finalShippingFee;
+  final DeliveryAddressModel? buyerDeliveryAddress;
 
   final int? conditionScore;
   final String? conditionGrade;
@@ -590,6 +591,7 @@ class InspectionOrderModel {
     this.finalPaymentPaidAt,
     this.finalItemPrice,
     this.finalShippingFee,
+    this.buyerDeliveryAddress,
     this.conditionScore,
     this.conditionGrade,
     this.tamperSealId,
@@ -720,6 +722,11 @@ class InspectionOrderModel {
       finalPaymentPaidAt: parseDate(json['finalPaymentPaidAt']),
       finalItemPrice: (json['finalItemPrice'] as num?)?.toDouble(),
       finalShippingFee: (json['finalShippingFee'] as num?)?.toDouble(),
+      buyerDeliveryAddress: json['buyerDeliveryAddress'] is Map<String, dynamic>
+          ? DeliveryAddressModel.fromJson(
+              json['buyerDeliveryAddress'] as Map<String, dynamic>,
+            )
+          : null,
       conditionScore: json['conditionScore'] is int
           ? json['conditionScore']
           : null,

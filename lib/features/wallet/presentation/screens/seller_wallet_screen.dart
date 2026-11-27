@@ -503,7 +503,7 @@ class _SellerWalletScreenState extends ConsumerState<SellerWalletScreen>
         statusColor = AppColors.textMuted;
         statusBgColor = const Color(0xFFF3F4F6);
         break;
-      case WithdrawalStatus.pendingReview:
+      default:
         statusColor = AppColors.warning;
         statusBgColor = AppColors.warningLight;
         break;
@@ -554,6 +554,7 @@ class _SellerWalletScreenState extends ConsumerState<SellerWalletScreen>
               color: AppColors.textSecondary,
             ),
           ),
+          Text('${wd.bankName ?? wd.bankCode} · ${wd.accountNumber}', style: const TextStyle(fontSize: 11, color: AppColors.textMuted)),
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -604,8 +605,71 @@ class _SellerWalletScreenState extends ConsumerState<SellerWalletScreen>
               ),
             ),
           ],
+          if (wd.status == WithdrawalStatus.awaitingReview && wd.disputeDeadline != null && DateTime.now().isBefore(wd.disputeDeadline!)) ...[
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(
+              onPressed: () async {
+                final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+                  title: const Text('Bạn xác nhận tiền đã vào tài khoản?'),
+                  actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Quay lại')),
+                    FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Đã nhận'))]));
+                if (confirmed != true || !mounted) return;
+                try {
+                  await ref.read(walletRepositoryProvider).confirmReceipt(wd.id);
+                  if (mounted) await ref.read(sellerWalletNotifierProvider.notifier).loadWalletData();
+                } catch (_) {
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Không thể xác nhận. Vui lòng tải lại lịch sử.')));
+                }
+              },
+              icon: const Icon(Icons.check_circle_outline), label: const Text('Đã nhận'),
+            )),
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(
+              onPressed: () => _reportWithdrawalIssue(wd),
+              icon: const Icon(Icons.report_problem_outlined, size: 16),
+              label: const Text('Báo cáo vấn đề'),
+            )),
+          ],
+          if (wd.status == WithdrawalStatus.pendingReview) ...[
+            Align(alignment: Alignment.centerRight, child: TextButton.icon(
+              onPressed: () => _cancelWithdrawal(wd),
+              icon: const Icon(Icons.cancel_outlined, size: 16),
+              label: const Text('Hủy yêu cầu'),
+            )),
+          ],
         ],
       ),
     );
+  }
+
+  Future<void> _reportWithdrawalIssue(WalletWithdrawalModel withdrawal) async {
+    const types = {'NOT_RECEIVED': 'Chưa nhận được tiền', 'SHORT_AMOUNT': 'Nhận thiếu tiền', 'WRONG_AMOUNT': 'Sai số tiền', 'WRONG_ACCOUNT': 'Chuyển sai tài khoản', 'OTHER': 'Vấn đề khác'};
+    String selected = types.keys.first;
+    final description = TextEditingController();
+    final result = await showDialog<Map<String, String>>(context: context, builder: (ctx) => StatefulBuilder(builder: (ctx, setDialogState) => AlertDialog(
+      title: const Text('Báo cáo vấn đề chuyển khoản'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        DropdownButtonFormField<String>(value: selected, items: types.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(), onChanged: (v) { if (v != null) setDialogState(() => selected = v); }),
+        TextField(controller: description, maxLines: 4, decoration: const InputDecoration(labelText: 'Mô tả vấn đề')),
+        const Text('Không nhập mật khẩu hoặc mã OTP ngân hàng.', style: TextStyle(fontSize: 11)),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Đóng')), FilledButton(onPressed: () { if (description.text.trim().isNotEmpty) Navigator.pop(ctx, {'type': selected, 'description': description.text.trim()}); }, child: const Text('Gửi báo cáo'))],
+    )));
+    if (result != null && mounted) {
+      final ok = await ref.read(sellerWalletNotifierProvider.notifier).reportWithdrawalIssue(withdrawalId: withdrawal.id, type: result['type']!, description: result['description']!);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'Đã gửi báo cáo để nhân viên xem xét.' : 'Không thể gửi báo cáo. Vui lòng thử lại.')));
+    }
+    description.dispose();
+  }
+
+  Future<void> _cancelWithdrawal(WalletWithdrawalModel withdrawal) async {
+    final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Hủy yêu cầu rút tiền?'),
+      content: const Text('Số tiền sẽ được trả lại vào số dư khả dụng nếu yêu cầu chưa được nhân viên tiếp nhận.'),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Quay lại')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Hủy yêu cầu'))],
+    ));
+    if (confirmed == true && mounted) {
+      final ok = await ref.read(sellerWalletNotifierProvider.notifier).cancelWithdrawal(withdrawal.id);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ok ? 'Đã hủy yêu cầu.' : 'Chỉ yêu cầu đang chờ tiếp nhận mới có thể hủy.')));
+    }
   }
 }

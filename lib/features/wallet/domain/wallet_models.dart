@@ -35,10 +35,17 @@ enum WalletTransactionType {
 }
 
 enum WithdrawalStatus {
-  pendingReview('PENDING_REVIEW', 'Đang xử lý'),
+  pendingReview('PENDING', 'Chờ tiếp nhận'),
+  processing('PROCESSING', 'Đang xử lý'),
+  awaitingReview('TRANSFERRED_AWAITING_REVIEW', 'Đã chuyển khoản - chờ đối soát'),
+  disputed('DISPUTED', 'Đang xem xét báo cáo'),
+  disputeResolved('DISPUTE_RESOLVED', 'Đã xử lý báo cáo'),
+  completed('COMPLETED', 'Hoàn tất'),
+  transferFailed('TRANSFER_FAILED', 'Chuyển khoản lỗi'),
+  cancelled('CANCELLED', 'Đã hủy'),
   approved('APPROVED', 'Đã chuyển tiền'),
   rejected('REJECTED', 'Bị từ chối'),
-  cancelled('CANCELLED', 'Đã hủy');
+  ;
 
   final String code;
   final String label;
@@ -49,10 +56,17 @@ enum WithdrawalStatus {
     switch (code?.toUpperCase()) {
       case 'APPROVED':
         return WithdrawalStatus.approved;
+      case 'PROCESSING': return WithdrawalStatus.processing;
+      case 'TRANSFERRED_AWAITING_REVIEW': return WithdrawalStatus.awaitingReview;
+      case 'DISPUTED': return WithdrawalStatus.disputed;
+      case 'DISPUTE_RESOLVED': return WithdrawalStatus.disputeResolved;
+      case 'COMPLETED': return WithdrawalStatus.completed;
+      case 'TRANSFER_FAILED': return WithdrawalStatus.transferFailed;
       case 'REJECTED':
         return WithdrawalStatus.rejected;
       case 'CANCELLED':
         return WithdrawalStatus.cancelled;
+      case 'PENDING':
       case 'PENDING_REVIEW':
       default:
         return WithdrawalStatus.pendingReview;
@@ -72,14 +86,55 @@ class SupportedBank {
   });
 
   static const List<SupportedBank> list = [
-    SupportedBank(code: 'VCB', shortName: 'Vietcombank', name: 'Ngoại Thương Việt Nam'),
-    SupportedBank(code: 'MB', shortName: 'MB Bank', name: 'Quân Đội'),
-    SupportedBank(code: 'TCB', shortName: 'Techcombank', name: 'Kỹ Thương Việt Nam'),
-    SupportedBank(code: 'ACB', shortName: 'ACB', name: 'Á Châu'),
-    SupportedBank(code: 'VPB', shortName: 'VPBank', name: 'Việt Nam Thịnh Vượng'),
-    SupportedBank(code: 'TPB', shortName: 'TPBank', name: 'Tiên Phong'),
-    SupportedBank(code: 'BIDV', shortName: 'BIDV', name: 'Đầu tư & Phát triển VN'),
-    SupportedBank(code: 'CTG', shortName: 'VietinBank', name: 'Công Thương Việt Nam'),
+    SupportedBank(code: '970415', shortName: 'VietinBank', name: 'ICB'),
+    SupportedBank(code: '970436', shortName: 'Vietcombank', name: 'VCB'),
+    SupportedBank(code: '970418', shortName: 'BIDV', name: 'BIDV'),
+    SupportedBank(code: '970405', shortName: 'Agribank', name: 'VBA'),
+    SupportedBank(code: '970448', shortName: 'OCB', name: 'OCB'),
+    SupportedBank(code: '970422', shortName: 'MBBank', name: 'MB'),
+    SupportedBank(code: '970407', shortName: 'Techcombank', name: 'TCB'),
+    SupportedBank(code: '970416', shortName: 'ACB', name: 'ACB'),
+    SupportedBank(code: '970432', shortName: 'VPBank', name: 'VPB'),
+    SupportedBank(code: '970423', shortName: 'TPBank', name: 'TPB'),
+    SupportedBank(code: '970403', shortName: 'Sacombank', name: 'STB'),
+    SupportedBank(code: '970437', shortName: 'HDBank', name: 'HDB'),
+    SupportedBank(code: '970454', shortName: 'VietCapitalBank', name: 'VCCB'),
+    SupportedBank(code: '970429', shortName: 'SCB', name: 'SCB'),
+    SupportedBank(code: '970441', shortName: 'VIB', name: 'VIB'),
+    SupportedBank(code: '970443', shortName: 'SHB', name: 'SHB'),
+    SupportedBank(code: '970431', shortName: 'Eximbank', name: 'EIB'),
+    SupportedBank(code: '970426', shortName: 'MSB', name: 'MSB'),
+    SupportedBank(code: '546034', shortName: 'CAKE', name: 'CAKE'),
+    SupportedBank(code: '546035', shortName: 'Ubank', name: 'Ubank'),
+    SupportedBank(code: '963388', shortName: 'Timo', name: 'TIMO'),
+    SupportedBank(code: '970400', shortName: 'SaigonBank', name: 'SGICB'),
+    SupportedBank(code: '970409', shortName: 'BacABank', name: 'BAB'),
+    SupportedBank(code: '971133', shortName: 'PVcomBank Pay', name: 'PVDB'),
+    SupportedBank(code: '971025', shortName: 'MoMo', name: 'momo'),
+    SupportedBank(code: '970412', shortName: 'PVcomBank', name: 'PVCB'),
+    SupportedBank(code: '970414', shortName: 'MBV', name: 'MBV'),
+    SupportedBank(code: '970419', shortName: 'NCB', name: 'NCB'),
+    SupportedBank(code: '970424', shortName: 'ShinhanBank', name: 'SHBVN'),
+    SupportedBank(code: '970425', shortName: 'ABBANK', name: 'ABB'),
+    SupportedBank(code: '970427', shortName: 'VietABank', name: 'VAB'),
+    SupportedBank(code: '970428', shortName: 'NamABank', name: 'NAB'),
+    SupportedBank(code: '970430', shortName: 'PGBank', name: 'PGB'),
+    SupportedBank(code: '970433', shortName: 'VietBank', name: 'VIETBANK'),
+    SupportedBank(code: '970438', shortName: 'BaoVietBank', name: 'BVB'),
+    SupportedBank(code: '970440', shortName: 'SeABank', name: 'SEAB'),
+    SupportedBank(code: '970446', shortName: 'COOPBANK', name: 'COOPBANK'),
+    SupportedBank(code: '970449', shortName: 'LPBank', name: 'LPB'),
+    SupportedBank(code: '970452', shortName: 'KienLongBank', name: 'KLB'),
+    SupportedBank(code: '668888', shortName: 'KBank', name: 'KBank'),
+    SupportedBank(code: '971101', shortName: 'ZaloPay', name: 'ZALOPAY'),
+    SupportedBank(code: '971032', shortName: 'MVAS', name: 'MVAS'),
+    SupportedBank(code: '970434', shortName: 'IndovinaBank', name: 'IVB'),
+    SupportedBank(code: '422589', shortName: 'CIMB', name: 'CIMB'),
+    SupportedBank(code: '970444', shortName: 'CBBank', name: 'CBB'),
+    SupportedBank(code: '970457', shortName: 'Woori', name: 'WVN'),
+    SupportedBank(code: '970462', shortName: 'KookminHN', name: 'KBHN'),
+    SupportedBank(code: '970463', shortName: 'KookminHCM', name: 'KBHCM'),
+    SupportedBank(code: 'MANUAL', shortName: 'Ngân hàng khác', name: 'Chuyển thủ công'),
   ];
 }
 
@@ -105,7 +160,7 @@ class SellerWalletModel {
       id: json['id']?.toString() ?? '',
       userId: json['userId']?.toString() ?? '',
       balance: (json['balance'] as num?)?.toDouble() ?? 0.0,
-      pendingBalance: (json['pendingBalance'] as num?)?.toDouble() ?? 0.0,
+      pendingBalance: (json['reservedBalance'] as num?)?.toDouble() ?? (json['pendingBalance'] as num?)?.toDouble() ?? 0.0,
       totalWithdrawn: (json['totalWithdrawn'] as num?)?.toDouble() ?? 0.0,
       updatedAt: json['updatedAt'] != null
           ? DateTime.tryParse(json['updatedAt'].toString()) ?? DateTime.now()
@@ -159,6 +214,9 @@ class WalletWithdrawalModel {
   final String? adminNote;
   final DateTime createdAt;
   final DateTime? processedAt;
+  final String? requestCode;
+  final DateTime? disputeDeadline;
+  final String? evidenceUrl;
 
   const WalletWithdrawalModel({
     required this.id,
@@ -171,6 +229,9 @@ class WalletWithdrawalModel {
     this.adminNote,
     required this.createdAt,
     this.processedAt,
+    this.requestCode,
+    this.disputeDeadline,
+    this.evidenceUrl,
   });
 
   factory WalletWithdrawalModel.fromJson(Map<String, dynamic> json) {
@@ -189,6 +250,9 @@ class WalletWithdrawalModel {
       processedAt: json['processedAt'] != null
           ? DateTime.tryParse(json['processedAt'].toString())
           : null,
+      requestCode: json['requestCode']?.toString(),
+      disputeDeadline: json['disputeDeadline'] != null ? DateTime.tryParse(json['disputeDeadline'].toString()) : null,
+      evidenceUrl: json['evidenceUrl']?.toString(),
     );
   }
 }

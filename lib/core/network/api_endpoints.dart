@@ -97,6 +97,7 @@ class ApiEndpoints {
   static const String reverseGeocode = '/api/v1/shipping/reverse-geocode';
   static const String shippingPickupAddress = '/api/v1/shipping/pickup-address';
   static const String shippingDeliveryAddress = '/api/v1/shipping/delivery-address';
+  static const String buyerDeliveryAddresses = '/api/v1/shipping/delivery-addresses';
   static const String shippingCities = '/api/v1/shipping/cities';
   static const String shippingQuotes = '/api/v1/shipping/quotes';
 
@@ -169,6 +170,7 @@ class ApiEndpoints {
   static const String walletTransactions = '/api/v1/wallets/me/transactions';
   static const String walletDepositRequest = '/api/v1/wallets/deposit-request';
   static const String walletWithdrawals = '/api/v1/wallets/withdrawals';
+  static const String walletWithdrawalBankConfirmation = '/api/v1/wallets/withdrawal-bank-confirmation';
 
   // Notifications
   static const String notifications = '/api/v1/notifications';
