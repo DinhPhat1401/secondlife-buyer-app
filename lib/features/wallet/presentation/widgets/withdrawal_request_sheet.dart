@@ -53,6 +53,13 @@ class _WithdrawalRequestSheetState
     _amountController.addListener(() {
       if (mounted) setState(() => _pendingWithdrawalKey = null);
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final s = ref.read(sellerWalletNotifierProvider);
+      if (s.savedBankAccounts.isEmpty) {
+        ref.read(sellerWalletNotifierProvider.notifier).loadSavedBankAccounts();
+      }
+    });
   }
 
   @override
@@ -182,7 +189,7 @@ class _WithdrawalRequestSheetState
                     const SizedBox(height: 6),
                     _summaryRow(
                       'Ngân hàng nhận tiền:',
-                      '$_bankName (${_selectedBank.code})',
+                      '$_bankName (${_selectedBank.apiBankCode})',
                     ),
                     const SizedBox(height: 6),
                     _summaryRow(
@@ -210,13 +217,26 @@ class _WithdrawalRequestSheetState
                   borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: const Color(0xFFFDE68A)),
                 ),
-                child: const Text(
-                  'Tôi xác nhận chịu trách nhiệm về tính chính xác của tài khoản nhận tiền nêu trên. Khoản tiền rút sẽ được phong tỏa trong thời gian chờ xử lý.',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: Color(0xFF92400E),
-                    height: 1.35,
-                  ),
+                child: const Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      size: 16,
+                      color: Color(0xFFD97706),
+                    ),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        '$kOfficialBankWarningText\n\nKhoản tiền rút sẽ được phong tỏa trong thời gian chờ xử lý.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF92400E),
+                          height: 1.4,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -272,17 +292,34 @@ class _WithdrawalRequestSheetState
     final total = available + reserved;
     final savedAccounts = walletState.savedBankAccounts;
 
-    if (!_prefilledFromSaved) {
-      _prefilledFromSaved = true;
+    if (!_prefilledFromSaved && !_isEditingBank) {
       if (savedAccounts.isNotEmpty) {
+        _prefilledFromSaved = true;
         final preferred = walletState.defaultBankAccount ?? savedAccounts.first;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _accountNumberController.text.isEmpty) {
             _applySavedAccount(preferred);
           }
         });
-      } else {
-        _isEditingBank = true;
+      } else if (walletState.withdrawals.isNotEmpty && !walletState.isLoading) {
+        final latest = walletState.withdrawals.first;
+        if (latest.accountNumber.trim().isNotEmpty &&
+            latest.accountHolderName.trim().isNotEmpty) {
+          _prefilledFromSaved = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && _accountNumberController.text.isEmpty) {
+              _applySavedAccount(
+                SavedBankAccountModel(
+                  id: '',
+                  bankCode: latest.bankCode,
+                  bankName: latest.bankName ?? latest.bankCode,
+                  accountNumber: latest.accountNumber,
+                  accountHolderName: latest.accountHolderName,
+                ),
+              );
+            }
+          });
+        }
       }
     }
 
@@ -511,6 +548,7 @@ class _WithdrawalRequestSheetState
                         onPressed: () async {
                           final chosen = await SavedBankAccountsSheet.show(
                             context,
+                            initialShowHistory: true,
                           );
                           if (chosen != null && mounted) {
                             _applySavedAccount(chosen);
@@ -526,7 +564,7 @@ class _WithdrawalRequestSheetState
                 ),
                 const SizedBox(height: 6),
 
-                if (!_isEditingBank && _hasValidBankData)
+                if (!_isEditingBank)
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -545,66 +583,109 @@ class _WithdrawalRequestSheetState
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFECFDF5),
+                                color: _hasValidBankData
+                                    ? const Color(0xFFECFDF5)
+                                    : const Color(0xFFFFFBEB),
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
                                     Icons.lock_outline,
                                     size: 12,
-                                    color: Color(0xFF047857),
+                                    color: _hasValidBankData
+                                        ? const Color(0xFF047857)
+                                        : const Color(0xFFB45309),
                                   ),
-                                  SizedBox(width: 4),
+                                  const SizedBox(width: 4),
                                   Text(
-                                    'Đã khóa bảo vệ',
+                                    _hasValidBankData
+                                        ? 'Đã khóa bảo vệ'
+                                        : 'Chưa thiết lập',
                                     style: TextStyle(
                                       fontSize: 10.5,
                                       fontWeight: FontWeight.bold,
-                                      color: Color(0xFF047857),
+                                      color: _hasValidBankData
+                                          ? const Color(0xFF047857)
+                                          : const Color(0xFFB45309),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             const Spacer(),
-                            IconButton(
-                              tooltip: 'Chỉnh sửa / Lưu tài khoản mới',
-                              visualDensity: VisualDensity.compact,
+                            OutlinedButton.icon(
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                side: const BorderSide(
+                                  color: Color(0xFFCBD5E1),
+                                ),
+                                foregroundColor: const Color(0xFF334155),
+                              ),
                               onPressed: () =>
                                   setState(() => _isEditingBank = true),
                               icon: const Icon(
                                 Icons.edit_outlined,
-                                size: 20,
+                                size: 15,
                                 color: AppColors.primary,
+                              ),
+                              label: const Text(
+                                'Chỉnh sửa',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '$_bankName (${_selectedBank.code})',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.bold,
+                        const SizedBox(height: 6),
+                        if (_hasValidBankData) ...[
+                          Text(
+                            '$_bankName (${_selectedBank.code})',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'STK: ${_accountNumberController.text.trim()}',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
+                          const SizedBox(height: 2),
+                          Text(
+                            'STK: ${_accountNumberController.text.trim()}',
+                            style: const TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
-                        Text(
-                          'Chủ TK: ${_accountHolderController.text.trim().toUpperCase()}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Color(0xFF475569),
+                          Text(
+                            'Chủ TK: ${_accountHolderController.text.trim().toUpperCase()}',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF475569),
+                            ),
                           ),
-                        ),
+                        ] else ...[
+                          const Text(
+                            'Chưa có thông tin tài khoản ngân hàng nhận tiền.',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                              color: Color(0xFF334155),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'Nhấn nút Chỉnh sửa ở góc trên bên phải để thêm tài khoản ngân hàng.',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: Color(0xFF64748B),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   )
@@ -622,26 +703,33 @@ class _WithdrawalRequestSheetState
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              savedAccounts.isNotEmpty
-                                  ? 'Chỉnh Sửa / Lưu Tài Khoản Mới'
-                                  : 'Thiết Lập Tài Khoản Nhận Tiền',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.bold,
+                            Flexible(
+                              child: Text(
+                                savedAccounts.isNotEmpty || _hasValidBankData
+                                    ? 'Chỉnh Sửa / Lưu Tài Khoản Mới'
+                                    : 'Thiết Lập Tài Khoản Nhận Tiền',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
-                            if (savedAccounts.isNotEmpty)
-                              TextButton(
-                                onPressed: () => _applySavedAccount(
-                                  walletState.defaultBankAccount ??
-                                      savedAccounts.first,
-                                ),
-                                child: const Text(
-                                  'Hủy sửa',
-                                  style: TextStyle(fontSize: 12),
-                                ),
+                            TextButton(
+                              onPressed: () {
+                                if (savedAccounts.isNotEmpty) {
+                                  _applySavedAccount(
+                                    walletState.defaultBankAccount ??
+                                        savedAccounts.first,
+                                  );
+                                } else {
+                                  setState(() => _isEditingBank = false);
+                                }
+                              },
+                              child: const Text(
+                                'Hủy sửa',
+                                style: TextStyle(fontSize: 12),
                               ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 8),
@@ -797,23 +885,6 @@ class _WithdrawalRequestSheetState
                           );
 
                           final bankCode = _selectedBank.apiBankCode;
-                          if (!_bankInfoConfirmed) {
-                            final warningAccepted =
-                                await showBankInfoWarningDialog(
-                                  context,
-                                  bankName: _bankName,
-                                  bankCode: bankCode,
-                                  accountNumber: _accountNumberController.text
-                                      .trim(),
-                                  accountHolderName: _accountHolderController
-                                      .text
-                                      .trim(),
-                                );
-                            if (warningAccepted != true || !context.mounted) {
-                              return;
-                            }
-                            setState(() => _bankInfoConfirmed = true);
-                          }
 
                           final summaryAccepted =
                               await _showSummaryConfirmationDialog(
@@ -824,6 +895,9 @@ class _WithdrawalRequestSheetState
                               );
                           if (summaryAccepted != true || !context.mounted) {
                             return;
+                          }
+                          if (!_bankInfoConfirmed) {
+                            setState(() => _bankInfoConfirmed = true);
                           }
 
                           Map<String, String> confirmation;

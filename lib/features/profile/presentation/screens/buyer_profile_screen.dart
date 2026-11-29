@@ -394,6 +394,13 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                     ],
                     const Divider(height: 1, indent: 56),
                     _buildMenuItem(
+                      icon: Icons.history_rounded,
+                      title: 'Lịch sử rút tiền',
+                      subtitle: 'Theo dõi lệnh rút ví, biên lai chuyển khoản và đối soát 48h',
+                      onTap: () => context.push('/wallet/withdrawals'),
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
                       icon: Icons.account_balance_outlined,
                       title: 'Tài khoản ngân hàng nhận tiền',
                       subtitle: 'Thêm, chỉnh sửa, xóa và chọn ngân hàng mặc định khi rút ví',
@@ -453,6 +460,14 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                           ),
                         );
                       },
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    _buildMenuItem(
+                      icon: Icons.gavel_outlined,
+                      title: 'Điều khoản sử dụng & Quy chế hoạt động',
+                      subtitle:
+                          'Thông tin pháp lý, chính sách Escrow và kiểm định SecondLife',
+                      onTap: () => context.push('/terms-of-service'),
                     ),
                     const Divider(height: 1, indent: 56),
                     _buildMenuItem(

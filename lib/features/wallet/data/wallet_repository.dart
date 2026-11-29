@@ -231,14 +231,51 @@ class WalletRepository {
     return WalletWithdrawalModel.fromJson(payload as Map<String, dynamic>);
   }
 
+  Future<String> uploadEvidenceImage(
+    String filePath, {
+    String folder = 'secondlife/withdrawals/disputes',
+  }) async {
+    final formData = FormData.fromMap({
+      'file': await MultipartFile.fromFile(filePath),
+    });
+    final response = await client.post<Map<String, dynamic>>(
+      ApiEndpoints.mediaUpload,
+      queryParameters: {'folder': folder},
+      data: formData,
+    );
+    final data = response.data;
+    final payload = data?['data'] ?? data;
+    final url = payload is Map ? payload['url']?.toString() : null;
+    if (url == null || url.isEmpty) {
+      throw AppException(message: 'Tải ảnh minh chứng lên thất bại');
+    }
+    return url;
+  }
+
   Future<void> reportWithdrawalIssue({
     required String withdrawalId,
     required String type,
     required String description,
+    List<String> evidenceUrls = const [],
   }) async {
     await client.post<Map<String, dynamic>>(
       '${ApiEndpoints.walletWithdrawals}/$withdrawalId/disputes',
-      data: {'type': type, 'description': description},
+      data: {
+        'type': type,
+        'description': description,
+        'evidenceUrls': evidenceUrls,
+      },
+    );
+  }
+
+  Future<void> requestWithdrawalException({
+    required String withdrawalId,
+    required String reason,
+    List<String> evidenceUrls = const [],
+  }) async {
+    await client.post<Map<String, dynamic>>(
+      ApiEndpoints.walletWithdrawalException(withdrawalId),
+      data: {'reason': reason, 'evidenceUrls': evidenceUrls},
     );
   }
 

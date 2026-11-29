@@ -8,6 +8,8 @@ import '../../marketplace/presentation/screens/home_screen.dart';
 import '../../marketplace/presentation/screens/search_filter_screen.dart';
 import '../../orders/presentation/screens/buyer_orders_screen.dart';
 import '../../orders/presentation/buyer_order_providers.dart';
+import '../../policy/data/policy_repository.dart';
+import '../../policy/presentation/policy_reacceptance_dialog.dart';
 import '../../profile/presentation/screens/buyer_profile_screen.dart';
 
 class BuyerMainScreen extends ConsumerStatefulWidget {
@@ -35,6 +37,12 @@ class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (ref.read(authNotifierProvider).isAuthenticated) {
+        ref.read(policyConsentNotifierProvider.notifier).checkPendingConsent();
+      }
+    });
   }
 
   Widget _buildGuestTabPrompt({
@@ -113,6 +121,39 @@ class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // If the session expires while the user is on a protected tab (Orders/Profile),
+    // redirect cleanly to /login instead of stranding them on an empty tab.
+    ref.listen<AuthState>(authNotifierProvider, (previous, next) {
+      final wasAuthenticated = previous?.isAuthenticated == true;
+      if (!wasAuthenticated && next.isAuthenticated && mounted) {
+        ref
+            .read(policyConsentNotifierProvider.notifier)
+            .checkPendingConsent(force: true);
+      } else if (wasAuthenticated && !next.isAuthenticated && mounted) {
+        final onProtectedTab = _currentIndex == 2 || _currentIndex == 3;
+        setState(() => _currentIndex = 0);
+        if (onProtectedTab) {
+          context.go('/login');
+        }
+      }
+    });
+
+    ref.listen<PolicyConsentState>(policyConsentNotifierProvider, (_, next) {
+      if (!mounted) return;
+      if (!ref.read(authNotifierProvider).isAuthenticated) return;
+      if (!next.requiresBlockingModal || PolicyReacceptanceDialog.isShowing) {
+        return;
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (!ref.read(authNotifierProvider).isAuthenticated) return;
+        if (!ref.read(policyConsentNotifierProvider).requiresBlockingModal) {
+          return;
+        }
+        PolicyReacceptanceDialog.show(context);
+      });
+    });
+
     final isAuthenticated = ref.watch(
       authNotifierProvider.select((s) => s.isAuthenticated),
     );

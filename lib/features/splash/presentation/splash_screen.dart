@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../auth/presentation/auth_providers.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -16,6 +18,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   late final AnimationController _animController;
   late final Animation<double> _fadeAnimation;
   late final Animation<double> _scaleAnimation;
+  Timer? _minDelayTimer;
+  Timer? _maxWaitTimer;
+  ProviderSubscription<AuthState>? _authSub;
+  bool _minDelayElapsed = false;
+  bool _navigated = false;
 
   @override
   void initState() {
@@ -47,17 +54,44 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   void dispose() {
+    _minDelayTimer?.cancel();
+    _maxWaitTimer?.cancel();
+    _authSub?.close();
     _animController.dispose();
     super.dispose();
   }
 
-  Future<void> _bootstrapApp() async {
-    // Smooth splash experience: wait for logo animation to complete
-    await Future.delayed(const Duration(milliseconds: 1400));
+  void _bootstrapApp() {
+    _authSub = ref.listenManual<AuthState>(
+      authNotifierProvider,
+      (_, next) {
+        if (_minDelayElapsed &&
+            next.status != AuthStatus.initial &&
+            next.status != AuthStatus.loading) {
+          _navigateNow();
+        }
+      },
+      fireImmediately: true,
+    );
 
-    if (!mounted) return;
+    _minDelayTimer = Timer(const Duration(milliseconds: 1400), () {
+      _minDelayElapsed = true;
+      if (!mounted) return;
+      final status = ref.read(authNotifierProvider).status;
+      if (status != AuthStatus.initial && status != AuthStatus.loading) {
+        _navigateNow();
+      }
+    });
 
-    // Buyer app navigates to /home for public discovery
+    _maxWaitTimer = Timer(const Duration(seconds: 6), _navigateNow);
+  }
+
+  void _navigateNow() {
+    if (_navigated || !mounted) return;
+    _navigated = true;
+    _minDelayTimer?.cancel();
+    _maxWaitTimer?.cancel();
+    _authSub?.close();
     context.go('/home');
   }
 

@@ -16,12 +16,15 @@ import '../../features/marketplace/presentation/screens/product_detail_screen.da
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
 import '../../features/shipments/presentation/screens/shipment_tracking_screen.dart';
 import '../../features/wallet/presentation/screens/buyer_wallet_screen.dart';
+import '../../features/wallet/presentation/screens/withdrawal_history_screen.dart';
 import '../../features/chat/domain/chat_models.dart';
 import '../../features/chat/presentation/screens/chat_inbox_screen.dart';
 import '../../features/chat/presentation/screens/chat_conversation_screen.dart';
 import '../../features/chat/presentation/screens/chat_post_resolver_screen.dart';
 import '../../features/inspection/domain/inspection_models.dart';
 import '../../features/negotiations/presentation/screens/buyer_negotiations_screen.dart';
+import '../../features/policy/domain/policy_models.dart';
+import '../../features/policy/presentation/terms_of_service_screen.dart';
 import '../../features/reports/presentation/buyer_disputes_screen.dart';
 
 class RouterNotifier extends ChangeNotifier {
@@ -46,12 +49,13 @@ class RouterNotifier extends ChangeNotifier {
         state.matchedLocation == '/verify-email' ||
         state.matchedLocation == '/forgot-password';
 
-    // Public marketplace browsing is permitted
+    // Public marketplace browsing & Terms of Service are permitted without login
     final isPublicRoute =
         state.matchedLocation == '/' ||
         state.matchedLocation == '/home' ||
         state.matchedLocation == '/marketplace' ||
         state.matchedLocation == '/search' ||
+        state.matchedLocation == '/terms-of-service' ||
         state.matchedLocation.startsWith('/products/') ||
         state.matchedLocation.startsWith('/posts/');
 
@@ -73,6 +77,8 @@ class RouterNotifier extends ChangeNotifier {
   }
 }
 
+final rootNavigatorKey = GlobalKey<NavigatorState>();
+
 final routerNotifierProvider = Provider<RouterNotifier>((ref) {
   return RouterNotifier(ref);
 });
@@ -81,6 +87,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   final notifier = ref.watch(routerNotifierProvider);
 
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: '/splash',
     refreshListenable: notifier,
     redirect: notifier.redirect,
@@ -142,6 +149,15 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/forgot-password',
         builder: (context, state) => const PasswordRecoveryScreen(),
+      ),
+      GoRoute(
+        path: '/terms-of-service',
+        builder: (context, state) {
+          final policy = state.extra is PolicyVersionModel
+              ? state.extra as PolicyVersionModel
+              : null;
+          return TermsOfServiceScreen(initialPolicy: policy);
+        },
       ),
       GoRoute(
         path: '/unauthorized',
@@ -335,8 +351,12 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const BuyerWalletScreen(),
       ),
       GoRoute(
+        path: '/wallet/withdrawals',
+        builder: (context, state) => const WithdrawalHistoryScreen(),
+      ),
+      GoRoute(
         path: '/wallet/withdrawals/:id',
-        builder: (context, state) => BuyerWalletScreen(
+        builder: (context, state) => WithdrawalHistoryScreen(
           initialWithdrawalId: state.pathParameters['id'],
         ),
       ),

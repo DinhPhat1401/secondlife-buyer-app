@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:secondlife_app_buyer/features/wallet/domain/wallet_models.dart';
+import 'package:secondlife_app_buyer/features/wallet/presentation/screens/buyer_wallet_screen.dart';
 import 'package:secondlife_app_buyer/features/wallet/presentation/wallet_providers.dart';
 import 'package:secondlife_app_buyer/features/wallet/presentation/widgets/saved_bank_accounts_sheet.dart';
 import 'package:secondlife_app_buyer/features/wallet/presentation/widgets/withdrawal_request_sheet.dart';
@@ -43,6 +44,34 @@ class _TestWalletNotifier extends SellerWalletNotifier {
         ),
       ],
       defaultBankAccountId: 'bank-1',
+      withdrawals: [
+        WalletWithdrawalModel(
+          id: 'wd-awaiting-1',
+          requestCode: 'SLWD-AAA111',
+          amount: 200000,
+          bankCode: 'VCB',
+          bankName: 'Vietcombank',
+          accountNumber: '0123456789',
+          accountHolderName: 'NGUYEN VAN BUYER',
+          status: WithdrawalStatus.awaitingReview,
+          createdAt: DateTime(2026, 11, 27, 9, 0),
+          disputeDeadline: DateTime.now().add(const Duration(hours: 40)),
+          remainingDisputeSeconds: 40 * 3600,
+          fetchedAt: DateTime.now(),
+        ),
+        WalletWithdrawalModel(
+          id: 'wd-completed-1',
+          requestCode: 'SLWD-CCC333',
+          amount: 150000,
+          bankCode: 'VCB',
+          bankName: 'Vietcombank',
+          accountNumber: '0123456789',
+          accountHolderName: 'NGUYEN VAN BUYER',
+          status: WithdrawalStatus.completed,
+          createdAt: DateTime(2026, 11, 25, 9, 0),
+          completedAt: DateTime(2026, 11, 27, 9, 0),
+        ),
+      ],
     );
   }
 }
@@ -168,6 +197,90 @@ void main() {
         await tester.tap(find.textContaining('Xem lịch sử tài khoản ngân hàng cũ'));
         await tester.pumpAndSettle();
         expect(find.textContaining('99887766'), findsOneWidget);
+      },
+    );
+
+    test('Parses server-synced remainingDisputeSeconds, dispute evidence, outcomes, and exception fields', () {
+      final model = WalletWithdrawalModel.fromJson({
+        'id': 'wd-json-1',
+        'amount': 350000,
+        'bankCode': 'VCB',
+        'bankName': 'Vietcombank',
+        'accountNumber': '0123456789',
+        'accountHolderName': 'NGUYEN VAN BUYER',
+        'status': 'TRANSFERRED_AWAITING_REVIEW',
+        'createdAt': '2026-11-27T08:00:00Z',
+        'remainingDisputeSeconds': 7200,
+        'disputeEvidenceUrls': ['https://cdn.example.com/u1.png'],
+        'disputeResolutionOutcome': 'RESOLVED_REFUND_TO_WALLET',
+        'exceptionReason': 'Tra soát sau 48h',
+        'exceptionEvidenceUrls': ['https://cdn.example.com/e1.png'],
+      });
+      expect(model.isWithin48hReview, isTrue);
+      expect(model.disputeEvidenceUrls, ['https://cdn.example.com/u1.png']);
+      expect(
+        kWithdrawalResolutionOutcomes[model.disputeResolutionOutcome],
+        contains('Hoàn tiền'),
+      );
+      expect(model.exceptionEvidenceUrls, ['https://cdn.example.com/e1.png']);
+    });
+
+    testWidgets(
+      'BuyerWalletScreen 360x800 renders dispute validation + photo picker and post-48h exception dialog without overflow',
+      (tester) async {
+        tester.view.physicalSize = const Size(360, 800);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              sellerWalletNotifierProvider.overrideWith(
+                _TestWalletNotifier.new,
+              ),
+            ],
+            child: const MaterialApp(
+              home: BuyerWalletScreen(initialWithdrawalId: 'wd-awaiting-1'),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Báo cáo vấn đề'), findsOneWidget);
+
+        // Open dispute dialog and verify empty validation + photo picker button
+        await tester.ensureVisible(find.text('Báo cáo vấn đề'));
+        await tester.tap(find.text('Báo cáo vấn đề'));
+        await tester.pumpAndSettle();
+        expect(find.text('Thêm ảnh'), findsOneWidget);
+        await tester.tap(find.text('Gửi báo cáo'));
+        await tester.pumpAndSettle();
+        expect(find.text('Vui lòng nhập mô tả chi tiết vấn đề.'), findsOneWidget);
+        await tester.tap(find.text('Đóng'));
+        await tester.pumpAndSettle();
+
+        // Scroll withdrawal list to COMPLETED item and open post-48h exception dialog
+        await tester.drag(find.byType(ListView).first, const Offset(0, -320));
+        await tester.pumpAndSettle();
+        expect(find.text('Hỗ trợ ngoại lệ'), findsOneWidget);
+        await tester.ensureVisible(find.text('Hỗ trợ ngoại lệ'));
+        await tester.tap(find.text('Hỗ trợ ngoại lệ'));
+        await tester.pumpAndSettle();
+        expect(find.text('Yêu Cầu Hỗ Trợ Ngoại Lệ'), findsOneWidget);
+        expect(find.text('Thêm ảnh'), findsOneWidget);
+        await tester.tap(find.text('Gửi yêu cầu'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Vui lòng nhập lý do cần hỗ trợ ngoại lệ.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Đóng'));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
       },
     );
   });

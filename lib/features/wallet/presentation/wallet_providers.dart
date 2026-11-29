@@ -256,20 +256,55 @@ class SellerWalletNotifier extends Notifier<SellerWalletState> {
     }
   }
 
+  Future<String> uploadDisputeEvidenceImage(
+    String filePath, {
+    String folder = 'secondlife/withdrawals/disputes',
+  }) {
+    return _repository.uploadEvidenceImage(filePath, folder: folder);
+  }
+
   Future<bool> reportWithdrawalIssue({
     required String withdrawalId,
     required String type,
     required String description,
+    List<String> evidenceUrls = const [],
   }) async {
+    state = state.copyWith(errorMessage: null);
     try {
       await _repository.reportWithdrawalIssue(
         withdrawalId: withdrawalId,
         type: type,
         description: description,
+        evidenceUrls: evidenceUrls,
       );
       await loadWalletData();
       return true;
-    } catch (_) {
+    } catch (e) {
+      state = state.copyWith(
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> requestWithdrawalException({
+    required String withdrawalId,
+    required String reason,
+    List<String> evidenceUrls = const [],
+  }) async {
+    state = state.copyWith(errorMessage: null);
+    try {
+      await _repository.requestWithdrawalException(
+        withdrawalId: withdrawalId,
+        reason: reason,
+        evidenceUrls: evidenceUrls,
+      );
+      await loadWalletData();
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
       return false;
     }
   }

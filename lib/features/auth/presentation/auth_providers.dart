@@ -1,7 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/error_handler.dart';
 import '../../../core/storage/secure_storage_service.dart';
+import '../../policy/data/policy_repository.dart';
 import '../data/auth_repository.dart';
+import '../data/google_auth_service.dart';
 import '../domain/auth_state.dart';
 import '../domain/user_model.dart';
 
@@ -18,10 +21,19 @@ final apiClientProvider = Provider<ApiClient>((ref) {
   return client;
 });
 
+final googleAuthServiceProvider = Provider<GoogleAuthService>((ref) {
+  return GoogleAuthService();
+});
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final client = ref.watch(apiClientProvider);
   final storage = ref.watch(secureStorageProvider);
-  return AuthRepository(client: client, storage: storage);
+  final googleAuthService = ref.watch(googleAuthServiceProvider);
+  return AuthRepository(
+    client: client,
+    storage: storage,
+    googleAuthService: googleAuthService,
+  );
 });
 
 class AuthNotifier extends Notifier<AuthState> {
@@ -54,18 +66,34 @@ class AuthNotifier extends Notifier<AuthState> {
           errorMessage: null,
         );
       } else {
-        state = state.copyWith(status: AuthStatus.unauthenticated, user: null);
+        state = state.copyWith(
+          status: AuthStatus.unauthenticated,
+          clearUser: true,
+        );
       }
     } catch (_) {
       if (!ref.mounted) return;
-      state = state.copyWith(status: AuthStatus.unauthenticated, user: null);
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        clearUser: true,
+      );
     }
   }
 
-  Future<bool> login({required String email, required String password}) async {
+  Future<bool> login({
+    required String email,
+    required String password,
+    required bool acceptTerms,
+    required String acceptedPolicyVersionId,
+  }) async {
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
     try {
-      final user = await _repository.login(email: email, password: password);
+      final user = await _repository.login(
+        email: email,
+        password: password,
+        acceptTerms: acceptTerms,
+        acceptedPolicyVersionId: acceptedPolicyVersionId,
+      );
       state = state.copyWith(
         status: AuthStatus.authenticated,
         user: user,
@@ -76,6 +104,40 @@ class AuthNotifier extends Notifier<AuthState> {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         errorMessage: e.toString(),
+        errorStatusCode: e is AppException ? e.statusCode : null,
+      );
+      return false;
+    }
+  }
+
+  Future<bool> loginWithGoogle({
+    required String idToken,
+    required bool acceptTerms,
+    required String acceptedPolicyVersionId,
+  }) async {
+    state = state.copyWith(
+      status: AuthStatus.loading,
+      errorMessage: null,
+      errorStatusCode: null,
+    );
+    try {
+      final user = await _repository.loginWithGoogle(
+        idToken: idToken,
+        acceptTerms: acceptTerms,
+        acceptedPolicyVersionId: acceptedPolicyVersionId,
+      );
+      state = state.copyWith(
+        status: AuthStatus.authenticated,
+        user: user,
+        errorMessage: null,
+        errorStatusCode: null,
+      );
+      return true;
+    } catch (e) {
+      state = state.copyWith(
+        status: AuthStatus.unauthenticated,
+        errorMessage: e.toString(),
+        errorStatusCode: e is AppException ? e.statusCode : null,
       );
       return false;
     }
@@ -87,6 +149,8 @@ class AuthNotifier extends Notifier<AuthState> {
     required String fullName,
     String? phone,
     String? gender,
+    required bool acceptTerms,
+    required String acceptedPolicyVersionId,
   }) async {
     state = state.copyWith(status: AuthStatus.loading, errorMessage: null);
     try {
@@ -96,6 +160,8 @@ class AuthNotifier extends Notifier<AuthState> {
         fullName: fullName,
         phone: phone,
         gender: gender,
+        acceptTerms: acceptTerms,
+        acceptedPolicyVersionId: acceptedPolicyVersionId,
       );
       state = state.copyWith(
         status: AuthStatus.authenticated,
@@ -107,6 +173,7 @@ class AuthNotifier extends Notifier<AuthState> {
       state = state.copyWith(
         status: AuthStatus.unauthenticated,
         errorMessage: e.toString(),
+        errorStatusCode: e is AppException ? e.statusCode : null,
       );
       return false;
     }
@@ -182,10 +249,16 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> logout() async {
     await _repository.logout();
+    if (ref.mounted) {
+      ref.read(policyConsentNotifierProvider.notifier).reset();
+    }
     state = const AuthState(status: AuthStatus.unauthenticated);
   }
 
   void handleSessionExpired() {
+    if (ref.mounted) {
+      ref.read(policyConsentNotifierProvider.notifier).reset();
+    }
     state = const AuthState(
       status: AuthStatus.unauthenticated,
       errorMessage: 'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại.',

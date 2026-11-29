@@ -4,6 +4,16 @@ class ApiEndpoints {
   static const String register = '/api/auth/register';
   static const String refresh = '/api/auth/refresh';
   static const String logout = '/api/auth/logout';
+
+  // Policies & Terms of Service (/api/v1/policies)
+  static const String policyCurrent = '/api/v1/policies/current';
+  static const String policyVersions = '/api/v1/policies/versions';
+  static const String policyApplicable = '/api/v1/policies/applicable';
+  static const String policyAcceptanceStatus =
+      '/api/v1/policies/acceptance/status';
+  static const String policyAcceptancePending =
+      '/api/v1/policies/acceptance/pending';
+  static const String policyAcceptance = '/api/v1/policies/acceptance';
   static const String sendEmailVerification =
       '/api/auth/email-verification/send';
   static const String confirmEmailVerification =
@@ -177,6 +187,8 @@ class ApiEndpoints {
       '/api/v1/wallets/withdrawals/$id';
   static String walletWithdrawalHistory(String id) =>
       '/api/v1/wallets/withdrawals/$id/history';
+  static String walletWithdrawalException(String id) =>
+      '/api/v1/wallets/withdrawals/$id/exception';
   static const String walletWithdrawalBankConfirmation =
       '/api/v1/wallets/withdrawal-bank-confirmation';
   static const String meBankAccounts = '/api/v1/me/bank-accounts';

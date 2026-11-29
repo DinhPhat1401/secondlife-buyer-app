@@ -87,4 +87,17 @@ class AppConfig {
 
   // Pagination defaults
   static const int defaultPageSize = 10;
+
+  /// Google OAuth Web Client ID (used as serverClientId / audience for ID token verification)
+  static const String googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue:
+        '473663185250-h6iu28cqthfjien8hup8ng91tih0ve5u.apps.googleusercontent.com',
+  );
+
+  /// Optional Google OAuth iOS Client ID (override via --dart-define=GOOGLE_IOS_CLIENT_ID=...)
+  static const String googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+    defaultValue: '',
+  );
 }

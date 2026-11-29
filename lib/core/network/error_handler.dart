@@ -67,6 +67,17 @@ class AppException implements Exception {
         message = response.data;
       }
 
+      // Handle HTTP 428 / POLICY_ACCEPTANCE_REQUIRED explicitly first
+      if (statusCode == 428 || errorCode == 'POLICY_ACCEPTANCE_REQUIRED') {
+        return AppException(
+          message: (message != null && message.trim().isNotEmpty)
+              ? message
+              : _errorCodeMessages['POLICY_ACCEPTANCE_REQUIRED']!,
+          statusCode: 428,
+          errorCode: 'POLICY_ACCEPTANCE_REQUIRED',
+        );
+      }
+
       // Map domain error code
       if (errorCode != null && _errorCodeMessages.containsKey(errorCode)) {
         return AppException(
@@ -79,11 +90,15 @@ class AppException implements Exception {
       if (statusCode == 401) {
         final path = error.requestOptions.path;
         final isLogin = path.contains('/api/auth/login');
+        final isGoogleLogin = path.contains('/api/auth/google');
         return AppException(
           message: isLogin
               ? (message ?? 'Email hoặc mật khẩu không chính xác.')
-              : 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+              : isGoogleLogin
+                  ? (message ?? 'Xác thực Google không hợp lệ. Vui lòng thử lại.')
+                  : 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
           statusCode: 401,
+          errorCode: errorCode,
         );
       }
 
@@ -154,6 +169,8 @@ class AppException implements Exception {
     'SIMILAR_LISTING_COOLDOWN': 'Bạn vừa đăng một sản phẩm tương tự trong 24h qua. Hãy sử dụng tính năng Đẩy tin (Re-up).',
     'WALLET_INSUFFICIENT_BALANCE': 'Số dư trong ví không đủ để thực hiện giao dịch này.',
     'INSPECTION_RESULT_IMMUTABLE': 'Biên bản kiểm định này đã nộp và không thể chỉnh sửa.',
+    'POLICY_ACCEPTANCE_REQUIRED':
+        'Bạn cần đọc và đồng ý phiên bản điều khoản bắt buộc mới nhất trước khi tiếp tục thao tác này.',
   };
 
   static const Map<String, String> _fieldTranslations = {

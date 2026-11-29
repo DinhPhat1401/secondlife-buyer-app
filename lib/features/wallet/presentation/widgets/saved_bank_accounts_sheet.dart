@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/wallet_models.dart';
 import '../wallet_providers.dart';
+import 'bank_account_history_timeline.dart';
 
 /// Modal tìm kiếm ngân hàng độc lập, an toàn không bao giờ làm đóng nhầm sheet cha.
 Future<SupportedBank?> showBankPickerSheet(
@@ -223,14 +224,20 @@ Future<bool?> showBankInfoWarningDialog(
 }
 
 class SavedBankAccountsSheet extends ConsumerStatefulWidget {
-  const SavedBankAccountsSheet({super.key});
+  final bool initialShowHistory;
 
-  static Future<SavedBankAccountModel?> show(BuildContext context) {
+  const SavedBankAccountsSheet({super.key, this.initialShowHistory = false});
+
+  static Future<SavedBankAccountModel?> show(
+    BuildContext context, {
+    bool initialShowHistory = false,
+  }) {
     return showModalBottomSheet<SavedBankAccountModel>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const SavedBankAccountsSheet(),
+      builder: (_) =>
+          SavedBankAccountsSheet(initialShowHistory: initialShowHistory),
     );
   }
 
@@ -254,6 +261,7 @@ class _SavedBankAccountsSheetState
   @override
   void initState() {
     super.initState();
+    _showHistory = widget.initialShowHistory;
     Future.microtask(
       () => ref
           .read(sellerWalletNotifierProvider.notifier)
@@ -682,50 +690,10 @@ class _SavedBankAccountsSheetState
                   ),
                 ),
                 if (_showHistory)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: history.map((h) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 5),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '${h.action} • ${dateFmt.format(h.createdAt)}',
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF475569),
-                                ),
-                              ),
-                              if (h.previousAccountNumber != null)
-                                Text(
-                                  'TK cũ: ${h.previousBankName ?? h.previousBankCode} • ${h.previousAccountNumber} (${h.previousAccountHolderName ?? ""})',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: Color(0xFF64748B),
-                                  ),
-                                ),
-                              if (h.accountNumber != null)
-                                Text(
-                                  'TK mới: ${h.bankName ?? h.bankCode} • ${h.accountNumber} (${h.accountHolderName ?? ""})',
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                      }).toList(),
-                    ),
+                  BankAccountHistoryTimeline(
+                    items: history,
+                    dateFormatter: dateFmt,
+                    onCollapse: () => setState(() => _showHistory = false),
                   ),
               ],
             ],

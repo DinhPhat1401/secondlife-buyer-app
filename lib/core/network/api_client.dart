@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:dio/dio.dart';
 import '../config/app_config.dart';
 import '../storage/secure_storage_service.dart';
@@ -12,6 +13,11 @@ class ApiClient {
 
   final _sessionExpiredController = StreamController<void>.broadcast();
   Stream<void> get onSessionExpired => _sessionExpiredController.stream;
+
+  final _policyAcceptanceRequiredController =
+      StreamController<void>.broadcast();
+  Stream<void> get onPolicyAcceptanceRequired =>
+      _policyAcceptanceRequiredController.stream;
 
   ApiClient({SecureStorageService? storageService})
     : storage = storageService ?? SecureStorageService() {
@@ -31,6 +37,117 @@ class ApiClient {
     dio.interceptors.add(_createAuthInterceptor());
   }
 
+  /// Creates an independent Dio without the auth queue interceptor so token
+  /// refresh and post-refresh retries can never deadlock `QueuedInterceptorsWrapper`.
+  Dio _createBareDio() {
+    return Dio(
+      BaseOptions(
+        baseUrl: AppConfig.baseUrl,
+        connectTimeout: AppConfig.connectTimeout,
+        receiveTimeout: AppConfig.receiveTimeout,
+        sendTimeout: AppConfig.connectTimeout,
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          'ngrok-skip-browser-warning': 'true',
+        },
+      ),
+    );
+  }
+
+  void _emitSessionExpired() {
+    if (!_sessionExpiredController.isClosed) {
+      _sessionExpiredController.add(null);
+    }
+  }
+
+  void _emitPolicyAcceptanceRequired() {
+    if (!_policyAcceptanceRequiredController.isClosed) {
+      _policyAcceptanceRequiredController.add(null);
+    }
+  }
+
+  bool _isPolicyAcceptanceRequiredError(DioException error) {
+    final response = error.response;
+    if (response == null) return false;
+    if (response.statusCode == 428) return true;
+    final data = response.data;
+    if (data is Map) {
+      final code = (data['code'] ?? data['errorCode'])?.toString();
+      if (code == 'POLICY_ACCEPTANCE_REQUIRED') return true;
+    }
+    return false;
+  }
+
+  /// Returns `true` only when [token] is a valid 3-part JWT whose `exp` claim
+  /// is already expired or within [leeway] of expiring. Non-JWT tokens return
+  /// `false` so tests and opaque tokens fall back to reactive 401 refresh.
+  static bool isJwtExpiringSoon(
+    String token, {
+    Duration leeway = const Duration(seconds: 30),
+  }) {
+    final parts = token.split('.');
+    if (parts.length != 3) return false;
+    try {
+      final normalized = base64Url.normalize(parts[1]);
+      final payload = jsonDecode(utf8.decode(base64Url.decode(normalized)));
+      if (payload is! Map || payload['exp'] is! num) return false;
+      final expiry = DateTime.fromMillisecondsSinceEpoch(
+        (payload['exp'] as num).toInt() * 1000,
+        isUtc: true,
+      );
+      return DateTime.now().toUtc().add(leeway).isAfter(expiry);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Attempts to rotate the stored refresh token and persist the new pair.
+  /// Returns the new access token on success.
+  /// On terminal auth rejection (400/401/403), clears persisted auth and emits
+  /// [onSessionExpired]. On temporary network/5xx errors, preserves auth.
+  Future<String?> refreshAccessToken() async {
+    final refreshToken = await storage.getRefreshToken();
+    if (refreshToken == null || refreshToken.isEmpty) {
+      await storage.clearAuth();
+      _emitSessionExpired();
+      return null;
+    }
+
+    final refreshDio = _createBareDio();
+    try {
+      final refreshResponse = await refreshDio.post(
+        ApiEndpoints.refresh,
+        data: {'refreshToken': refreshToken},
+      );
+      final data = refreshResponse.data;
+      final payload = data is Map ? (data['data'] ?? data) : null;
+      final newAccessToken = payload is Map ? payload['accessToken'] : null;
+      final newRefreshToken = payload is Map
+          ? (payload['refreshToken'] ?? refreshToken)
+          : refreshToken;
+
+      if (newAccessToken == null || newAccessToken.toString().isEmpty) {
+        throw StateError('Refresh response did not include an access token');
+      }
+
+      await storage.saveTokens(
+        accessToken: newAccessToken.toString(),
+        refreshToken: newRefreshToken.toString(),
+      );
+      return newAccessToken.toString();
+    } on DioException catch (refreshError) {
+      final status = refreshError.response?.statusCode;
+      if (status == 400 || status == 401 || status == 403) {
+        await storage.clearAuth();
+        _emitSessionExpired();
+      }
+      rethrow;
+    } finally {
+      refreshDio.close(force: true);
+    }
+  }
+
   QueuedInterceptor _createAuthInterceptor() {
     return QueuedInterceptorsWrapper(
       onRequest: (options, handler) async {
@@ -42,88 +159,118 @@ class ApiClient {
         final path = options.path;
         if (!path.startsWith('/api/auth/login') &&
             !path.startsWith('/api/auth/register') &&
-            !path.startsWith('/api/auth/refresh')) {
-          final token = await storage.getAccessToken();
+            !path.startsWith('/api/auth/google') &&
+            !path.startsWith('/api/auth/refresh') &&
+            !path.startsWith('/api/auth/forgot-password') &&
+            !path.startsWith('/api/auth/reset-password')) {
+          var token = await storage.getAccessToken();
+          if (token != null &&
+              token.isNotEmpty &&
+              isJwtExpiringSoon(token)) {
+            try {
+              final refreshed = await refreshAccessToken();
+              if (refreshed != null && refreshed.isNotEmpty) {
+                token = refreshed;
+              }
+            } catch (_) {
+              // Keep existing token on temporary outage; if rejected, storage
+              // was already cleared and onSessionExpired emitted.
+              token = await storage.getAccessToken();
+            }
+          }
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
+          } else {
+            options.headers.remove('Authorization');
           }
         }
         return handler.next(options);
       },
       onError: (DioException error, handler) async {
-        // If 401 Unauthorized, attempt single-flight token refresh
+        // Emit 428 Policy Acceptance Required signal to open blocking re-consent gate
+        if (_isPolicyAcceptanceRequiredError(error)) {
+          _emitPolicyAcceptanceRequired();
+          return handler.next(error);
+        }
+
+        // If 401 Unauthorized on a non-auth endpoint, perform single-flight refresh
         if (error.response?.statusCode == 401 &&
             !error.requestOptions.path.contains('/api/auth/')) {
           if (error.requestOptions.extra['authRetry'] == true) {
             await storage.clearAuth();
-            _sessionExpiredController.add(null);
+            _emitSessionExpired();
             return handler.next(error);
           }
+
+          // Single-flight guard: if an earlier queued 401 already rotated the
+          // token, retry directly with the latest access token instead of
+          // calling /api/auth/refresh again (which would trigger backend replay
+          // detection and revoke all sessions!).
+          final failedAuthHeader =
+              error.requestOptions.headers['Authorization']?.toString();
+          final currentAccessToken = await storage.getAccessToken();
+          if (currentAccessToken != null &&
+              currentAccessToken.isNotEmpty &&
+              failedAuthHeader != null &&
+              failedAuthHeader != 'Bearer $currentAccessToken') {
+            return _retryWithBareDio(error, currentAccessToken, handler);
+          }
+
           final refreshToken = await storage.getRefreshToken();
-          if (refreshToken != null && refreshToken.isNotEmpty) {
-            try {
-              // Create independent Dio to avoid interceptor deadlock
-              final refreshDio = Dio(
-                BaseOptions(
-                  baseUrl: AppConfig.baseUrl,
-                  connectTimeout: AppConfig.connectTimeout,
-                  receiveTimeout: AppConfig.receiveTimeout,
-                  sendTimeout: AppConfig.connectTimeout,
-                  headers: {'ngrok-skip-browser-warning': 'true'},
-                ),
-              );
-              final refreshResponse = await refreshDio.post(
-                ApiEndpoints.refresh,
-                data: {'refreshToken': refreshToken},
-              );
+          if (refreshToken == null || refreshToken.isEmpty) {
+            await storage.clearAuth();
+            _emitSessionExpired();
+            return handler.next(error);
+          }
 
-              final data = refreshResponse.data;
-              final newAccessToken =
-                  data?['data']?['accessToken'] ?? data?['accessToken'];
-              final newRefreshToken =
-                  data?['data']?['refreshToken'] ??
-                  data?['refreshToken'] ??
-                  refreshToken;
-
-              if (newAccessToken == null || newAccessToken.toString().isEmpty) {
-                throw StateError(
-                  'Refresh response did not include an access token',
-                );
-              }
-              await storage.saveTokens(
-                accessToken: newAccessToken.toString(),
-                refreshToken: newRefreshToken.toString(),
-              );
-
-              final newOptions = error.requestOptions.copyWith(
-                headers: {
-                  ...error.requestOptions.headers,
-                  'Authorization': 'Bearer $newAccessToken',
-                },
-                extra: {...error.requestOptions.extra, 'authRetry': true},
-              );
-              final clonedResponse = await dio.fetch(newOptions);
-              return handler.resolve(clonedResponse);
-            } on DioException catch (refreshError) {
-              // A temporary outage must not erase the persisted session.
-              if (refreshError.response?.statusCode == 400 ||
-                  refreshError.response?.statusCode == 401 ||
-                  refreshError.response?.statusCode == 403) {
-                await storage.clearAuth();
-                _sessionExpiredController.add(null);
-              }
-              return handler.next(refreshError);
-            } catch (_) {
+          try {
+            final newAccessToken = await refreshAccessToken();
+            if (newAccessToken == null || newAccessToken.isEmpty) {
               return handler.next(error);
             }
-          } else {
-            await storage.clearAuth();
-            _sessionExpiredController.add(null);
+            return _retryWithBareDio(error, newAccessToken, handler);
+          } on DioException catch (refreshError) {
+            return handler.next(refreshError);
+          } catch (_) {
+            return handler.next(error);
           }
         }
         return handler.next(error);
       },
     );
+  }
+
+  Future<void> _retryWithBareDio(
+    DioException originalError,
+    String accessToken,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final retryDio = _createBareDio();
+    try {
+      final newOptions = originalError.requestOptions.copyWith(
+        baseUrl: AppConfig.baseUrl,
+        headers: {
+          ...originalError.requestOptions.headers,
+          'Authorization': 'Bearer $accessToken',
+          'ngrok-skip-browser-warning': 'true',
+        },
+        extra: {...originalError.requestOptions.extra, 'authRetry': true},
+      );
+      final clonedResponse = await retryDio.fetch(newOptions);
+      return handler.resolve(clonedResponse);
+    } on DioException catch (retryError) {
+      if (_isPolicyAcceptanceRequiredError(retryError)) {
+        _emitPolicyAcceptanceRequired();
+      } else if (retryError.response?.statusCode == 401) {
+        await storage.clearAuth();
+        _emitSessionExpired();
+      }
+      return handler.next(retryError);
+    } catch (_) {
+      return handler.next(originalError);
+    } finally {
+      retryDio.close(force: true);
+    }
   }
 
   // Generic Request Handlers
@@ -201,6 +348,11 @@ class ApiClient {
   }
 
   void dispose() {
-    _sessionExpiredController.close();
+    if (!_sessionExpiredController.isClosed) {
+      _sessionExpiredController.close();
+    }
+    if (!_policyAcceptanceRequiredController.isClosed) {
+      _policyAcceptanceRequiredController.close();
+    }
   }
 }

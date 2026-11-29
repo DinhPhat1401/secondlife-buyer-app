@@ -17,6 +17,12 @@ const Map<String, String> kWithdrawalDisputeTypes = {
   'OTHER': 'Vấn đề khác',
 };
 
+const Map<String, String> kWithdrawalResolutionOutcomes = {
+  'RESOLVED_VALID_TRANSFER': 'Chuyển khoản hợp lệ (Giữ nguyên giao dịch)',
+  'RESOLVED_RETRY_TRANSFER': 'Chuyển khoản lại (Đang xử lý lại giao dịch)',
+  'RESOLVED_REFUND_TO_WALLET': 'Hoàn tiền về số dư khả dụng của ví',
+};
+
 enum WalletTransactionType {
   orderPayout('ORDER_PAYOUT', 'Nhận tiền bán hàng', true),
   withdrawal('WITHDRAWAL', 'Rút tiền về ngân hàng', false),
@@ -308,6 +314,7 @@ class SellerWalletModel {
   final double balance;
   final double pendingBalance;
   final double totalWithdrawn;
+  final String status;
   final DateTime updatedAt;
 
   const SellerWalletModel({
@@ -316,10 +323,12 @@ class SellerWalletModel {
     required this.balance,
     this.pendingBalance = 0.0,
     this.totalWithdrawn = 0.0,
+    this.status = 'ACTIVE',
     required this.updatedAt,
   });
 
   double get totalBalance => balance + pendingBalance;
+  bool get isActive => status.toUpperCase() == 'ACTIVE';
 
   factory SellerWalletModel.fromJson(Map<String, dynamic> json) {
     return SellerWalletModel(
@@ -331,6 +340,7 @@ class SellerWalletModel {
           (json['pendingBalance'] as num?)?.toDouble() ??
           0.0,
       totalWithdrawn: (json['totalWithdrawn'] as num?)?.toDouble() ?? 0.0,
+      status: json['status']?.toString() ?? 'ACTIVE',
       updatedAt: json['updatedAt'] != null
           ? (DateTime.tryParse(json['updatedAt'].toString())?.toLocal() ??
                 DateTime.now())
@@ -414,6 +424,15 @@ class WalletWithdrawalModel {
   final String? disputeType;
   final String? disputeDescription;
   final String? disputeResolution;
+  final DateTime? serverTime;
+  final int? remainingDisputeSeconds;
+  final DateTime? fetchedAt;
+  final List<String> disputeEvidenceUrls;
+  final String? disputeResolutionOutcome;
+  final String? disputeResolutionEvidenceUrl;
+  final DateTime? exceptionRequestedAt;
+  final String? exceptionReason;
+  final List<String> exceptionEvidenceUrls;
 
   const WalletWithdrawalModel({
     required this.id,
@@ -435,17 +454,53 @@ class WalletWithdrawalModel {
     this.disputeType,
     this.disputeDescription,
     this.disputeResolution,
+    this.serverTime,
+    this.remainingDisputeSeconds,
+    this.fetchedAt,
+    this.disputeEvidenceUrls = const [],
+    this.disputeResolutionOutcome,
+    this.disputeResolutionEvidenceUrl,
+    this.exceptionRequestedAt,
+    this.exceptionReason,
+    this.exceptionEvidenceUrls = const [],
   });
 
-  bool get isWithin48hReview =>
-      status == WithdrawalStatus.awaitingReview &&
-      disputeDeadline != null &&
-      DateTime.now().isBefore(disputeDeadline!);
+  Duration? get remainingDisputeDuration {
+    if (status != WithdrawalStatus.awaitingReview) return null;
+    if (remainingDisputeSeconds != null) {
+      final elapsed = fetchedAt != null
+          ? DateTime.now().difference(fetchedAt!).inSeconds
+          : 0;
+      final secs = remainingDisputeSeconds! - (elapsed > 0 ? elapsed : 0);
+      return Duration(seconds: secs > 0 ? secs : 0);
+    }
+    if (disputeDeadline == null) return null;
+    final offset = (serverTime != null && fetchedAt != null)
+        ? serverTime!.difference(fetchedAt!)
+        : Duration.zero;
+    final diff = disputeDeadline!.difference(DateTime.now().add(offset));
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  bool get isWithin48hReview {
+    final rem = remainingDisputeDuration;
+    return rem != null && rem > Duration.zero;
+  }
 
   factory WalletWithdrawalModel.fromJson(Map<String, dynamic> json) {
     DateTime? tryLocal(dynamic raw) {
       if (raw == null) return null;
       return DateTime.tryParse(raw.toString())?.toLocal();
+    }
+
+    List<String> parseUrlList(dynamic raw) {
+      if (raw is List) {
+        return raw
+            .map((e) => e?.toString().trim() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toList();
+      }
+      return const [];
     }
 
     return WalletWithdrawalModel(
@@ -468,6 +523,16 @@ class WalletWithdrawalModel {
       disputeType: json['disputeType']?.toString(),
       disputeDescription: json['disputeDescription']?.toString(),
       disputeResolution: json['disputeResolution']?.toString(),
+      serverTime: tryLocal(json['serverTime']),
+      remainingDisputeSeconds: (json['remainingDisputeSeconds'] as num?)?.toInt(),
+      fetchedAt: DateTime.now(),
+      disputeEvidenceUrls: parseUrlList(json['disputeEvidenceUrls']),
+      disputeResolutionOutcome: json['disputeResolutionOutcome']?.toString(),
+      disputeResolutionEvidenceUrl:
+          json['disputeResolutionEvidenceUrl']?.toString(),
+      exceptionRequestedAt: tryLocal(json['exceptionRequestedAt']),
+      exceptionReason: json['exceptionReason']?.toString(),
+      exceptionEvidenceUrls: parseUrlList(json['exceptionEvidenceUrls']),
     );
   }
 }
