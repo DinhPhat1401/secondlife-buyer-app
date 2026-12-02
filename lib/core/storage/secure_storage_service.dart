@@ -70,6 +70,48 @@ class SecureStorageService {
     }
   }
 
+  Future<void> clearDeliveryAddress(String userId) async {
+    await _storage.delete(key: '$_deliveryAddressKeyPrefix$userId');
+  }
+
+  String _chatLastReadKey(String roomId, String userId) =>
+      'chat_room_last_read_${roomId}_$userId';
+
+  Future<void> saveChatRoomLastRead({
+    required String roomId,
+    required String userId,
+    required DateTime readAt,
+  }) async {
+    await _storage.write(
+      key: _chatLastReadKey(roomId, userId),
+      value: readAt.toUtc().toIso8601String(),
+    );
+  }
+
+  Future<DateTime?> getChatRoomLastRead({
+    required String roomId,
+    required String userId,
+  }) async {
+    final raw = await _storage.read(key: _chatLastReadKey(roomId, userId));
+    if (raw == null || raw.isEmpty) return null;
+    return DateTime.tryParse(raw)?.toUtc();
+  }
+
+  Future<Map<String, DateTime>> getChatRoomLastReadMap({
+    required Iterable<String> roomIds,
+    required String userId,
+  }) async {
+    final result = <String, DateTime>{};
+    for (final roomId in roomIds) {
+      if (roomId.isEmpty) continue;
+      final dt = await getChatRoomLastRead(roomId: roomId, userId: userId);
+      if (dt != null) {
+        result[roomId] = dt;
+      }
+    }
+    return result;
+  }
+
   Future<void> clearAuth() async {
     await _storage.delete(key: _accessTokenKey);
     await _storage.delete(key: _refreshTokenKey);

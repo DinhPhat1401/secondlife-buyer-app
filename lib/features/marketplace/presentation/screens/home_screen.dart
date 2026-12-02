@@ -7,35 +7,101 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/address_formatter.dart';
 import '../../../auth/presentation/auth_providers.dart';
 import '../../../catalog/presentation/catalog_providers.dart';
+import '../../../chat/presentation/chat_providers.dart';
 import '../../../checkout/domain/checkout_models.dart';
 import '../../../checkout/presentation/checkout_providers.dart';
 import '../../../notifications/presentation/notification_providers.dart';
+import '../../../profile/presentation/widgets/saved_addresses_sheet.dart';
 import '../../domain/marketplace_models.dart';
 import '../marketplace_providers.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
-  const HomeScreen({super.key});
+  final VoidCallback? onOpenSearch;
+
+  const HomeScreen({super.key, this.onOpenSearch});
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  final _searchController = TextEditingController();
+  final _scrollController = ScrollController();
   String? _selectedCategory;
   bool _addressReminderShown = false;
+
+  // Pagination for pages beyond page 0 (page 0 is served by marketplacePostsProvider)
+  final List<MarketplaceProductModel> _extraPosts = [];
+  int _nextPage = 1;
+  bool _hasMore = true;
+  bool _isLoadingMore = false;
 
   @override
   void initState() {
     super.initState();
+    _selectedCategory = ref.read(marketplaceFilterProvider).categoryId;
+    _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _checkDeliveryAddress();
     });
   }
 
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final maxScroll = _scrollController.position.maxScrollExtent;
+    final currentScroll = _scrollController.position.pixels;
+    if (maxScroll - currentScroll < 240 && _hasMore && !_isLoadingMore) {
+      final firstPage = ref.read(marketplacePostsProvider).asData?.value;
+      if (firstPage != null &&
+          firstPage.length >= ref.read(marketplaceFilterProvider).size) {
+        _loadMorePosts(firstPage);
+      }
+    }
+  }
+
+  Future<void> _loadMorePosts(List<MarketplaceProductModel> firstPage) async {
+    if (_isLoadingMore || !_hasMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final filter = ref.read(marketplaceFilterProvider);
+      final result = await ref
+          .read(marketplaceRepositoryProvider)
+          .getMarketplacePostsPage(
+            categoryId: filter.categoryId,
+            itemId: filter.itemId,
+            page: _nextPage,
+            size: filter.size,
+          );
+      if (!mounted) return;
+      final existingIds = {
+        ...firstPage.map((e) => e.id),
+        ..._extraPosts.map((e) => e.id),
+      };
+      final incoming = result.items
+          .where((item) => !existingIds.contains(item.id))
+          .toList();
+      setState(() {
+        _extraPosts.addAll(incoming);
+        _nextPage = result.page + 1;
+        _hasMore = result.hasMore && incoming.isNotEmpty;
+        _isLoadingMore = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingMore = false);
+      }
+    }
+  }
+
+  void _resetPagination() {
+    _extraPosts.clear();
+    _nextPage = 1;
+    _hasMore = true;
+    _isLoadingMore = false;
+  }
+
   Future<void> _checkDeliveryAddress() async {
     final user = ref.read(authNotifierProvider).user;
-    if (user == null || user.id.isEmpty) return;
+    if (user == null || user.id.isEmpty || !user.isBuyer) return;
     final notifier = ref.read(selectedDeliveryAddressProvider.notifier);
     if (ref.read(selectedDeliveryAddressProvider).isValid) return;
 
@@ -94,9 +160,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
+  void _handleLocationTap() {
+    final isAuthenticated = ref.read(authNotifierProvider).isAuthenticated;
+    if (!isAuthenticated) {
+      context.push('/login');
+      return;
+    }
+    SavedAddressesSheet.show(context);
+  }
+
   @override
   void dispose() {
-    _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -105,7 +180,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final postsAsync = ref.watch(marketplacePostsProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final unreadCount = ref.watch(unreadNotificationCountProvider);
+    final unreadChatCount = ref.watch(unreadChatCountProvider);
     final deliveryAddress = ref.watch(selectedDeliveryAddressProvider);
+    final pageSize = ref.watch(marketplaceFilterProvider.select((f) => f.size));
 
     return Scaffold(
       backgroundColor: const Color(0xFFF9F7F5),
@@ -117,9 +194,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           child: RefreshIndicator(
             color: AppColors.primary,
             onRefresh: () async {
+              setState(_resetPagination);
               ref.invalidate(marketplacePostsProvider);
             },
             child: CustomScrollView(
+              controller: _scrollController,
               slivers: [
                 // Top Header with branding, location, search and noti
                 SliverToBoxAdapter(
@@ -166,36 +245,77 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.location_on_outlined,
-                                    size: 16,
-                                    color: AppColors.primary,
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(8),
+                                onTap: _handleLocationTap,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                    horizontal: 4,
                                   ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      'Giao đến: ${AddressFormatter.formatProvinceOnly(deliveryAddress.address)}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey.shade700,
-                                        fontWeight: FontWeight.w500,
+                                  child: Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.location_on_outlined,
+                                        size: 16,
+                                        color: AppColors.primary,
                                       ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
+                                      const SizedBox(width: 4),
+                                      Expanded(
+                                        child: Text(
+                                          'Giao đến: ${AddressFormatter.formatProvinceOnly(deliveryAddress.address)}',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey.shade700,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.keyboard_arrow_down_rounded,
+                                        size: 16,
+                                        color: Colors.grey.shade600,
+                                      ),
+                                    ],
                                   ),
-                                ],
+                                ),
                               ),
                             ),
-                            IconButton(
-                              icon: const Icon(
-                                Icons.chat_bubble_outline_rounded,
-                                size: 23,
-                              ),
-                              tooltip: 'Tin nhắn',
-                              onPressed: () => context.push('/chats'),
+                            Stack(
+                              children: [
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.chat_bubble_outline_rounded,
+                                    size: 23,
+                                  ),
+                                  tooltip: 'Tin nhắn',
+                                  onPressed: () => context.push('/chats'),
+                                ),
+                                if (unreadChatCount > 0)
+                                  Positioned(
+                                    right: 6,
+                                    top: 6,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(4),
+                                      decoration: const BoxDecoration(
+                                        color: Colors.red,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Text(
+                                        unreadChatCount > 9
+                                            ? '9+'
+                                            : '$unreadChatCount',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
                             ),
                             Stack(
                               children: [
@@ -232,9 +352,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ],
                         ),
                         const SizedBox(height: 12),
-                        // Search bar
+                        // Search bar -> switches cleanly to Tab 1
                         GestureDetector(
-                          onTap: () => context.push('/search'),
+                          onTap: () {
+                            if (widget.onOpenSearch != null) {
+                              widget.onOpenSearch!();
+                            } else {
+                              context.go('/search');
+                            }
+                          },
                           child: Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 14,
@@ -268,7 +394,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(4),
                                   decoration: BoxDecoration(
-                                    color: AppColors.primary.withOpacity(0.12),
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.12,
+                                    ),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: const Icon(
@@ -301,7 +429,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         borderRadius: BorderRadius.circular(16),
                         boxShadow: [
                           BoxShadow(
-                            color: AppColors.primary.withOpacity(0.25),
+                            color: AppColors.primary.withValues(alpha: 0.25),
                             blurRadius: 10,
                             offset: const Offset(0, 4),
                           ),
@@ -319,7 +447,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.25),
+                                    color: Colors.white.withValues(alpha: 0.25),
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: const Row(
@@ -372,7 +500,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             width: 80,
                             height: 80,
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.15),
+                              color: Colors.white.withValues(alpha: 0.15),
                               shape: BoxShape.circle,
                             ),
                             child: const Icon(
@@ -442,9 +570,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                         ),
                                       ),
                                       onSelected: (_) {
-                                        setState(
-                                          () => _selectedCategory = null,
-                                        );
+                                        setState(() {
+                                          _selectedCategory = null;
+                                          _resetPagination();
+                                        });
                                         ref
                                             .read(
                                               marketplaceFilterProvider
@@ -453,6 +582,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                             .updateFilter(
                                               (s) => s.copyWith(
                                                 clearCategory: true,
+                                                page: 0,
                                               ),
                                             );
                                       },
@@ -486,16 +616,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                       ),
                                     ),
                                     onSelected: (_) {
-                                      setState(
-                                        () => _selectedCategory = cat.id,
-                                      );
+                                      setState(() {
+                                        _selectedCategory = cat.id;
+                                        _resetPagination();
+                                      });
                                       ref
                                           .read(
                                             marketplaceFilterProvider.notifier,
                                           )
                                           .updateFilter(
-                                            (s) =>
-                                                s.copyWith(categoryId: cat.id),
+                                            (s) => s.copyWith(
+                                              categoryId: cat.id,
+                                              page: 0,
+                                            ),
                                           );
                                     },
                                   ),
@@ -510,7 +643,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           ),
                         ),
-                        error: (_, __) => const SizedBox.shrink(),
+                        error: (_, _) => const SizedBox.shrink(),
                       ),
                       const SizedBox(height: 16),
                     ],
@@ -523,7 +656,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        final title = const Text(
+                        const title = Text(
                           'Sản Phẩm Đang Bán',
                           style: TextStyle(
                             fontSize: 16,
@@ -555,7 +688,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
                 // Product Grid
                 postsAsync.when(
-                  data: (posts) {
+                  data: (firstPagePosts) {
+                    final posts = [...firstPagePosts, ..._extraPosts];
                     if (posts.isEmpty) {
                       return SliverToBoxAdapter(
                         child: Container(
@@ -582,22 +716,59 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       );
                     }
 
-                    return SliverPadding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: ResponsiveSpacing.of(context).page,
-                      ),
-                      sliver: ResponsiveSliverGrid(
-                        minTileWidth: 160,
-                        maxColumns: 6,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 0.62,
-                        itemCount: posts.length,
-                        itemBuilder: (context, index) {
-                          final product = posts[index];
-                          return _buildProductCard(context, product);
-                        },
-                      ),
+                    final canLoadMore =
+                        _hasMore && firstPagePosts.length >= pageSize;
+
+                    return SliverMainAxisGroup(
+                      slivers: [
+                        SliverPadding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: ResponsiveSpacing.of(context).page,
+                          ),
+                          sliver: ResponsiveSliverGrid(
+                            minTileWidth: 160,
+                            maxColumns: 6,
+                            mainAxisSpacing: 12,
+                            crossAxisSpacing: 12,
+                            childAspectRatio: 0.62,
+                            itemCount: posts.length,
+                            itemBuilder: (context, index) {
+                              final product = posts[index];
+                              return _buildProductCard(context, product);
+                            },
+                          ),
+                        ),
+                        if (canLoadMore)
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                16,
+                                16,
+                                8,
+                              ),
+                              child: Center(
+                                child: _isLoadingMore
+                                    ? const SizedBox(
+                                        height: 36,
+                                        width: 36,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          color: AppColors.primary,
+                                        ),
+                                      )
+                                    : OutlinedButton.icon(
+                                        onPressed: () =>
+                                            _loadMorePosts(firstPagePosts),
+                                        icon: const Icon(
+                                          Icons.expand_more_rounded,
+                                        ),
+                                        label: const Text('Tải thêm sản phẩm'),
+                                      ),
+                              ),
+                            ),
+                          ),
+                      ],
                     );
                   },
                   loading: () => const SliverFillRemaining(
@@ -637,8 +808,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton(
-                              onPressed: () =>
-                                  ref.invalidate(marketplacePostsProvider),
+                              onPressed: () {
+                                setState(_resetPagination);
+                                ref.invalidate(marketplacePostsProvider);
+                              },
                               child: const Text('Thử lại'),
                             ),
                           ],
@@ -670,7 +843,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           border: Border.all(color: const Color(0xFFEEEEEE)),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -680,30 +853,69 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Thumbnail
+            // Thumbnail with optional Pre-Inspected badge
             AspectRatio(
               aspectRatio: 1.1,
-              child: product.primaryImage.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: product.primaryImage,
-                      fit: BoxFit.cover,
-                      placeholder: (_, __) =>
-                          Container(color: Colors.grey.shade200),
-                      errorWidget: (_, __, ___) => Container(
-                        color: Colors.grey.shade200,
-                        child: const Icon(
-                          Icons.broken_image_outlined,
-                          color: Colors.grey,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  product.primaryImage.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: product.primaryImage,
+                          fit: BoxFit.cover,
+                          placeholder: (_, _) =>
+                              Container(color: Colors.grey.shade200),
+                          errorWidget: (_, _, _) => Container(
+                            color: Colors.grey.shade200,
+                            child: const Icon(
+                              Icons.broken_image_outlined,
+                              color: Colors.grey,
+                            ),
+                          ),
+                        )
+                      : Container(
+                          color: Colors.grey.shade200,
+                          child: const Icon(
+                            Icons.inventory_2_outlined,
+                            color: Colors.grey,
+                          ),
+                        ),
+                  if (product.isPreInspected)
+                    Positioned(
+                      top: 6,
+                      left: 6,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0F766E),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 11,
+                              color: Colors.white,
+                            ),
+                            SizedBox(width: 3),
+                            Text(
+                              'Đã kiểm định',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    )
-                  : Container(
-                      color: Colors.grey.shade200,
-                      child: const Icon(
-                        Icons.inventory_2_outlined,
-                        color: Colors.grey,
-                      ),
                     ),
+                ],
+              ),
             ),
 
             // Info

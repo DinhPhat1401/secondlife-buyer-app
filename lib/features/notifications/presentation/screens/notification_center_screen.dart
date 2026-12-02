@@ -6,14 +6,147 @@ import '../../../../core/theme/app_colors.dart';
 import '../../domain/notification_models.dart';
 import '../notification_providers.dart';
 
+String? resolveBuyerNotificationRoute(NotificationModel notif) {
+  final rawUrl = notif.targetUrl?.trim();
+  final refType = (notif.referenceType ?? '').toUpperCase();
+  final refId = notif.referenceId?.trim();
+  final isInspectionRef =
+      notif.type == NotificationType.inspection ||
+      refType == 'INSPECTION' ||
+      refType == 'INSPECTION_ORDER';
+
+  if (rawUrl != null && rawUrl.isNotEmpty) {
+    final parsed = Uri.tryParse(rawUrl);
+    var path = (parsed?.path ?? rawUrl).trim();
+    if (path.length > 1 && path.endsWith('/')) {
+      path = path.substring(0, path.length - 1);
+    }
+    final query = parsed?.hasQuery == true ? '?${parsed!.query}' : '';
+
+    if (path == '/' || path == '/home' || path == '/marketplace') {
+      return '/home';
+    }
+
+    final inspectionMatch = RegExp(
+      r'^/buyer/inspections/([^/]+)(?:/decision)?$',
+    ).firstMatch(path);
+    if (inspectionMatch != null) {
+      final id = Uri.encodeComponent(inspectionMatch.group(1)!);
+      return path.endsWith('/decision')
+          ? '/buyer/inspections/$id/decision'
+          : '/buyer/inspections/$id';
+    }
+
+    final orderMatch = RegExp(
+      r'^/(?:buyer/)?orders/([^/]+)$',
+    ).firstMatch(path);
+    if (orderMatch != null) {
+      final id = Uri.encodeComponent(orderMatch.group(1)!);
+      if (isInspectionRef) {
+        final targetId = (refId != null && refId.isNotEmpty)
+            ? Uri.encodeComponent(refId)
+            : id;
+        return '/buyer/inspections/$targetId';
+      }
+      return '/buyer/orders/$id';
+    }
+
+    final postMatch = RegExp(
+      r'^/(?:posts|products)/([^/]+)$',
+    ).firstMatch(path);
+    if (postMatch != null) {
+      return '/products/${Uri.encodeComponent(postMatch.group(1)!)}';
+    }
+
+    // Specific wallet withdrawal detail & list BEFORE /wallet catch-all
+    final withdrawalDetailMatch = RegExp(
+      r'^/wallet/withdrawals/([^/]+)$',
+    ).firstMatch(path);
+    if (withdrawalDetailMatch != null) {
+      return '/wallet/withdrawals/${Uri.encodeComponent(withdrawalDetailMatch.group(1)!)}';
+    }
+    if (path == '/wallet/withdrawals') {
+      return '/wallet/withdrawals';
+    }
+    if (path == '/wallet' || path.startsWith('/wallet/')) {
+      return '/wallet';
+    }
+
+    // Specific report detail preserving reportId
+    final reportDetailMatch = RegExp(r'^/reports/([^/]+)$').firstMatch(path);
+    if (reportDetailMatch != null) {
+      return '/reports/${Uri.encodeComponent(reportDetailMatch.group(1)!)}';
+    }
+    if (path == '/disputes') {
+      return '/disputes$query';
+    }
+    if (path == '/reports') {
+      return '/disputes';
+    }
+
+    if (path == '/profile/security') {
+      return '/profile/security';
+    }
+    if (path == '/profile' || path.startsWith('/profile/')) {
+      return '/profile';
+    }
+
+    if (path == '/negotiations' || path == '/buyer/negotiations') {
+      return '/negotiations';
+    }
+
+    if (path == '/orders' ||
+        path == '/inspection-orders' ||
+        path == '/chats' ||
+        path.startsWith('/chats/') ||
+        path == '/chat' ||
+        path.startsWith('/shipments/tracking/')) {
+      return '$path$query';
+    }
+  }
+
+  switch (notif.type) {
+    case NotificationType.order:
+      return '/orders';
+    case NotificationType.negotiation:
+      return '/negotiations';
+    case NotificationType.chat:
+      return '/chats';
+    case NotificationType.wallet:
+      if (refType == 'WITHDRAWAL' && refId != null && refId.isNotEmpty) {
+        return '/wallet/withdrawals/${Uri.encodeComponent(refId)}';
+      }
+      return '/wallet';
+    case NotificationType.inspection:
+      if (refId != null && refId.isNotEmpty) {
+        return '/buyer/inspections/${Uri.encodeComponent(refId)}';
+      }
+      return '/inspection-orders';
+    case NotificationType.report:
+      if (refId != null && refId.isNotEmpty) {
+        return '/reports/${Uri.encodeComponent(refId)}';
+      }
+      return '/disputes';
+    case NotificationType.listing:
+      if (refId != null && refId.isNotEmpty) {
+        return '/products/${Uri.encodeComponent(refId)}';
+      }
+      return '/home';
+    case NotificationType.system:
+      return null;
+  }
+}
+
 class NotificationCenterScreen extends ConsumerStatefulWidget {
   const NotificationCenterScreen({super.key});
 
   @override
-  ConsumerState<NotificationCenterScreen> createState() => _NotificationCenterScreenState();
+  ConsumerState<NotificationCenterScreen> createState() =>
+      _NotificationCenterScreenState();
 }
 
-class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScreen> {
+class _NotificationCenterScreenState
+    extends ConsumerState<NotificationCenterScreen> {
   String _selectedCategory = 'ALL';
 
   final List<({String label, String code})> _categories = const [
@@ -27,125 +160,50 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
   ];
 
   String _formatTimeAgo(DateTime dt) {
-    final diff = DateTime.now().difference(dt);
+    final localDt = dt.toLocal();
+    final diff = DateTime.now().difference(localDt);
     if (diff.inMinutes < 1) return 'Vừa xong';
     if (diff.inMinutes < 60) return '${diff.inMinutes} phút trước';
     if (diff.inHours < 24) return '${diff.inHours} giờ trước';
     if (diff.inDays < 7) return '${diff.inDays} ngày trước';
-    return DateFormat('dd/MM/yyyy').format(dt);
-  }
-
-  String? _resolveNotificationRoute(NotificationModel notif) {
-    final rawUrl = notif.targetUrl?.trim();
-    final refType = (notif.referenceType ?? '').toUpperCase();
-    final refId = notif.referenceId?.trim();
-    final isInspectionRef =
-        notif.type == NotificationType.inspection ||
-        refType == 'INSPECTION' ||
-        refType == 'INSPECTION_ORDER';
-
-    if (rawUrl != null && rawUrl.isNotEmpty) {
-      final parsed = Uri.tryParse(rawUrl);
-      var path = (parsed?.path ?? rawUrl).trim();
-      if (path.length > 1 && path.endsWith('/')) {
-        path = path.substring(0, path.length - 1);
-      }
-
-      if (path == '/' || path == '/home' || path == '/marketplace') {
-        return '/home';
-      }
-
-      final inspectionMatch = RegExp(
-        r'^/buyer/inspections/([^/]+)(?:/decision)?$',
-      ).firstMatch(path);
-      if (inspectionMatch != null) {
-        final id = Uri.encodeComponent(inspectionMatch.group(1)!);
-        return path.endsWith('/decision')
-            ? '/buyer/inspections/$id/decision'
-            : '/buyer/inspections/$id';
-      }
-
-      final orderMatch = RegExp(
-        r'^/(?:buyer/)?orders/([^/]+)$',
-      ).firstMatch(path);
-      if (orderMatch != null) {
-        final id = Uri.encodeComponent(orderMatch.group(1)!);
-        if (isInspectionRef) {
-          final targetId = (refId != null && refId.isNotEmpty)
-              ? Uri.encodeComponent(refId)
-              : id;
-          return '/buyer/inspections/$targetId';
-        }
-        return '/buyer/orders/$id';
-      }
-
-      final postMatch = RegExp(
-        r'^/(?:posts|products)/([^/]+)$',
-      ).firstMatch(path);
-      if (postMatch != null) {
-        return '/products/${Uri.encodeComponent(postMatch.group(1)!)}';
-      }
-
-      if (path == '/reports' ||
-          path.startsWith('/reports/') ||
-          path == '/disputes') {
-        return '/disputes';
-      }
-
-      if (path == '/wallet' || path.startsWith('/wallet/')) {
-        return '/wallet';
-      }
-
-      if (path == '/profile' || path.startsWith('/profile/')) {
-        return '/profile';
-      }
-
-      if (path == '/negotiations' || path == '/buyer/negotiations') {
-        return '/negotiations';
-      }
-
-      if (path == '/orders' ||
-          path == '/inspection-orders' ||
-          path == '/chats' ||
-          path.startsWith('/chats/') ||
-          path == '/chat' ||
-          path.startsWith('/shipments/tracking/')) {
-        final query = parsed?.hasQuery == true ? '?${parsed!.query}' : '';
-        return '$path$query';
-      }
-    }
-
-    switch (notif.type) {
-      case NotificationType.order:
-        return '/orders';
-      case NotificationType.negotiation:
-        return '/negotiations';
-      case NotificationType.chat:
-        return '/chats';
-      case NotificationType.wallet:
-        return '/wallet';
-      case NotificationType.inspection:
-        if (refId != null && refId.isNotEmpty) {
-          return '/buyer/inspections/${Uri.encodeComponent(refId)}';
-        }
-        return '/inspection-orders';
-      case NotificationType.report:
-        return '/disputes';
-      case NotificationType.listing:
-        if (refId != null && refId.isNotEmpty) {
-          return '/products/${Uri.encodeComponent(refId)}';
-        }
-        return '/home';
-      case NotificationType.system:
-        return null;
-    }
+    return DateFormat('dd/MM/yyyy').format(localDt);
   }
 
   void _handleNotificationTap(NotificationModel notif) {
     ref.read(notificationNotifierProvider.notifier).markAsRead(notif.id);
-    final route = _resolveNotificationRoute(notif);
+    final route = resolveBuyerNotificationRoute(notif);
     if (route != null && route.isNotEmpty) {
       context.push(route);
+    }
+  }
+
+  Future<void> _confirmClearAll() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa tất cả thông báo?'),
+        content: const Text(
+          'Toàn bộ thông báo (bao gồm cả thông báo chưa đọc) sẽ bị xóa khỏi danh sách.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa tất cả'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await ref.read(notificationNotifierProvider.notifier).clearAll();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đã xóa toàn bộ thông báo.')),
+      );
     }
   }
 
@@ -158,7 +216,10 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
       appBar: AppBar(
         title: Row(
           children: [
-            const Text('Thông Báo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+            const Text(
+              'Thông Báo',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
             if (state.unreadCount > 0) ...[
               const SizedBox(width: 8),
               Container(
@@ -169,7 +230,11 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
                 ),
                 child: Text(
                   '${state.unreadCount}',
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ],
@@ -189,13 +254,19 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
               if (val == 'read_all') {
                 ref.read(notificationNotifierProvider.notifier).markAllAsRead();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Đã đánh dấu tất cả là đã đọc.')),
+                  const SnackBar(
+                    content: Text('Đã đánh dấu tất cả là đã đọc.'),
+                  ),
                 );
               } else if (val == 'clear_read') {
                 ref.read(notificationNotifierProvider.notifier).clearRead();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Đã dọn dẹp các thông báo đã đọc.')),
+                  const SnackBar(
+                    content: Text('Đã dọn dẹp các thông báo đã đọc.'),
+                  ),
                 );
+              } else if (val == 'clear_all') {
+                _confirmClearAll();
               }
             },
             itemBuilder: (ctx) => [
@@ -213,9 +284,30 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
                 value: 'clear_read',
                 child: Row(
                   children: [
-                    Icon(Icons.clear_all, size: 18, color: AppColors.textSecondary),
+                    Icon(
+                      Icons.clear_all,
+                      size: 18,
+                      color: AppColors.textSecondary,
+                    ),
                     SizedBox(width: 10),
                     Text('Xóa thông báo đã đọc'),
+                  ],
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'clear_all',
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.delete_sweep_outlined,
+                      size: 18,
+                      color: AppColors.error,
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Xóa tất cả',
+                      style: TextStyle(color: AppColors.error),
+                    ),
                   ],
                 ),
               ),
@@ -225,7 +317,7 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
       ),
       body: Column(
         children: [
-          // Filter Categories Horizontal Bar
+          // Filter Categories + Unread Only Horizontal Bar
           Container(
             color: Colors.white,
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -233,28 +325,59 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
-                children: _categories.map((cat) {
-                  final isSelected = _selectedCategory == cat.code;
-                  return Padding(
+                children: [
+                  Padding(
                     padding: const EdgeInsets.only(right: 8.0),
-                    child: ChoiceChip(
-                      label: Text(cat.label),
-                      selected: isSelected,
-                      selectedColor: AppColors.primaryLight,
+                    child: FilterChip(
+                      label: const Text('Chưa đọc'),
+                      selected: state.unreadOnly,
+                      selectedColor: AppColors.primary,
+                      checkmarkColor: Colors.white,
                       labelStyle: TextStyle(
                         fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                        color: isSelected ? AppColors.primary : AppColors.textPrimary,
+                        fontWeight: state.unreadOnly
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                        color: state.unreadOnly
+                            ? Colors.white
+                            : AppColors.textPrimary,
                       ),
                       onSelected: (selected) {
-                        if (selected) {
-                          setState(() => _selectedCategory = cat.code);
-                          ref.read(notificationNotifierProvider.notifier).filterByType(cat.code);
-                        }
+                        ref
+                            .read(notificationNotifierProvider.notifier)
+                            .toggleUnreadOnly(selected);
                       },
                     ),
-                  );
-                }).toList(),
+                  ),
+                  ..._categories.map((cat) {
+                    final isSelected = _selectedCategory == cat.code;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8.0),
+                      child: ChoiceChip(
+                        label: Text(cat.label),
+                        selected: isSelected,
+                        selectedColor: AppColors.primaryLight,
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: isSelected
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                          color: isSelected
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
+                        ),
+                        onSelected: (selected) {
+                          if (selected) {
+                            setState(() => _selectedCategory = cat.code);
+                            ref
+                                .read(notificationNotifierProvider.notifier)
+                                .filterByType(cat.code);
+                          }
+                        },
+                      ),
+                    );
+                  }),
+                ],
               ),
             ),
           ),
@@ -263,20 +386,21 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
           // Notification List
           Expanded(
             child: RefreshIndicator(
-              onRefresh: () => ref.read(notificationNotifierProvider.notifier).loadData(),
+              onRefresh: () =>
+                  ref.read(notificationNotifierProvider.notifier).loadData(),
               child: state.isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : state.notifications.isEmpty
-                      ? _buildEmptyState()
-                      : ListView.separated(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: state.notifications.length,
-                          separatorBuilder: (_, __) => const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final notif = state.notifications[index];
-                            return _buildNotificationCard(notif);
-                          },
-                        ),
+                  ? _buildEmptyState()
+                  : ListView.separated(
+                      padding: const EdgeInsets.all(12),
+                      itemCount: state.notifications.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final notif = state.notifications[index];
+                        return _buildNotificationCard(notif);
+                      },
+                    ),
             ),
           ),
         ],
@@ -307,7 +431,11 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
               const SizedBox(height: 16),
               const Text(
                 'Không có thông báo nào',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
               ),
               const SizedBox(height: 6),
               const Text(
@@ -335,7 +463,9 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
         child: const Icon(Icons.delete_outline, color: Colors.white),
       ),
       onDismissed: (_) {
-        ref.read(notificationNotifierProvider.notifier).deleteNotification(notif.id);
+        ref
+            .read(notificationNotifierProvider.notifier)
+            .deleteNotification(notif.id);
       },
       child: InkWell(
         onTap: () => _handleNotificationTap(notif),
@@ -346,12 +476,14 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
             color: notif.isRead ? Colors.white : const Color(0xFFFFFBF9),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
-              color: notif.isRead ? AppColors.border : AppColors.primary.withOpacity(0.3),
+              color: notif.isRead
+                  ? AppColors.border
+                  : AppColors.primary.withValues(alpha: 0.3),
               width: notif.isRead ? 1 : 1.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.02),
+                color: Colors.black.withValues(alpha: 0.02),
                 blurRadius: 4,
                 offset: const Offset(0, 2),
               ),
@@ -383,7 +515,9 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
                             notif.title,
                             style: TextStyle(
                               fontSize: 14,
-                              fontWeight: notif.isRead ? FontWeight.w600 : FontWeight.w800,
+                              fontWeight: notif.isRead
+                                  ? FontWeight.w600
+                                  : FontWeight.w800,
                               color: AppColors.textPrimary,
                             ),
                             maxLines: 1,
@@ -417,7 +551,10 @@ class _NotificationCenterScreenState extends ConsumerState<NotificationCenterScr
                     const SizedBox(height: 6),
                     Text(
                       _formatTimeAgo(notif.createdAt),
-                      style: const TextStyle(fontSize: 11, color: AppColors.textMuted),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: AppColors.textMuted,
+                      ),
                     ),
                   ],
                 ),

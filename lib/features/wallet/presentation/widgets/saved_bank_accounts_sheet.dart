@@ -50,11 +50,13 @@ Future<SupportedBank?> showBankPickerSheet(
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Tìm & Chọn Ngân Hàng Nhận Tiền',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
+                      const Expanded(
+                        child: Text(
+                          'Tìm & Chọn Ngân Hàng Nhận Tiền',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                       IconButton(
@@ -254,9 +256,11 @@ class _SavedBankAccountsSheetState
   final _manualBankCtrl = TextEditingController();
 
   SupportedBank _selectedBank = SupportedBank.list[1]; // Vietcombank
+  String? _editingAccountId;
   bool _isEditing = false;
   bool _showHistory = false;
   bool _isSaving = false;
+  bool _isDeleting = false;
 
   @override
   void initState() {
@@ -280,6 +284,7 @@ class _SavedBankAccountsSheetState
   void _openEditor(SavedBankAccountModel? existing) {
     setState(() {
       _isEditing = true;
+      _editingAccountId = existing?.id;
       if (existing != null) {
         final matched = SupportedBank.findMatch(
           existing.bankCode,
@@ -296,6 +301,47 @@ class _SavedBankAccountsSheetState
         _accountHolderCtrl.clear();
       }
     });
+  }
+
+  Future<void> _confirmDelete(SavedBankAccountModel account) async {
+    if (_isDeleting) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xóa tài khoản ngân hàng?'),
+        content: Text(
+          'Bạn có chắc muốn xóa tài khoản ${account.bankName} (${account.accountNumber}) khỏi danh sách đã lưu?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _isDeleting = true);
+    final ok = await ref
+        .read(sellerWalletNotifierProvider.notifier)
+        .deleteBankAccount(account.id);
+    if (!mounted) return;
+    setState(() => _isDeleting = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã xóa tài khoản ngân hàng thành công.'
+              : 'Không thể xóa tài khoản ngân hàng lúc này.',
+        ),
+        backgroundColor: ok ? const Color(0xFF059669) : Colors.red.shade700,
+      ),
+    );
   }
 
   Future<void> _submitForm() async {
@@ -318,24 +364,36 @@ class _SavedBankAccountsSheetState
 
     setState(() => _isSaving = true);
     final notifier = ref.read(sellerWalletNotifierProvider.notifier);
-    final ok = await notifier.saveBankAccount(
-      bankCode: bankCode,
-      bankName: bankName,
-      accountNumber: accNo,
-      accountHolderName: holder,
-    );
+    final isUpdate = _editingAccountId != null && _editingAccountId!.isNotEmpty;
+    final ok = isUpdate
+        ? await notifier.updateBankAccount(
+            id: _editingAccountId!,
+            bankCode: bankCode,
+            bankName: bankName,
+            accountNumber: accNo,
+            accountHolderName: holder,
+          )
+        : await notifier.saveBankAccount(
+            bankCode: bankCode,
+            bankName: bankName,
+            accountNumber: accNo,
+            accountHolderName: holder,
+          );
     if (!mounted) return;
     setState(() {
       _isSaving = false;
       if (ok) {
         _isEditing = false;
+        _editingAccountId = null;
       }
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           ok
-              ? 'Đã lưu tài khoản mới. Thông tin tài khoản cũ đã được ghi vào lịch sử truy vết.'
+              ? (isUpdate
+                    ? 'Đã cập nhật tài khoản ngân hàng thành công.'
+                    : 'Đã lưu tài khoản mới. Thông tin tài khoản cũ đã được ghi vào lịch sử truy vết.')
               : 'Không thể lưu tài khoản ngân hàng. Vui lòng kiểm tra lại.',
         ),
         backgroundColor: ok ? const Color(0xFF059669) : Colors.red.shade700,
@@ -447,13 +505,27 @@ class _SavedBankAccountsSheetState
                           ),
                           const Spacer(),
                           IconButton(
-                            tooltip: 'Chỉnh sửa / Đổi tài khoản mới',
+                            tooltip: 'Chỉnh sửa tài khoản ngân hàng',
                             visualDensity: VisualDensity.compact,
-                            onPressed: () => _openEditor(primary),
+                            onPressed: _isDeleting
+                                ? null
+                                : () => _openEditor(primary),
                             icon: const Icon(
                               Icons.edit_outlined,
                               size: 20,
                               color: AppColors.primary,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Xóa tài khoản ngân hàng',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: _isDeleting
+                                ? null
+                                : () => _confirmDelete(primary),
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 20,
+                              color: Colors.red,
                             ),
                           ),
                         ],

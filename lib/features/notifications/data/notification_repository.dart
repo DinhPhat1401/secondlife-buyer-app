@@ -69,4 +69,9 @@ class NotificationRepository {
     await client.delete<void>(ApiEndpoints.notificationClearRead);
     return true;
   }
+
+  Future<bool> clearAll() async {
+    await client.delete<void>(ApiEndpoints.notificationClearAll);
+    return true;
+  }
 }

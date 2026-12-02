@@ -14,6 +14,7 @@ import '../../features/checkout/domain/checkout_models.dart';
 import '../../features/dashboard/presentation/buyer_main_screen.dart';
 import '../../features/marketplace/presentation/screens/product_detail_screen.dart';
 import '../../features/notifications/presentation/screens/notification_center_screen.dart';
+import '../../features/shipments/domain/shipment_models.dart';
 import '../../features/shipments/presentation/screens/shipment_tracking_screen.dart';
 import '../../features/wallet/presentation/screens/buyer_wallet_screen.dart';
 import '../../features/wallet/presentation/screens/withdrawal_history_screen.dart';
@@ -43,10 +44,10 @@ class RouterNotifier extends ChangeNotifier {
     final isAuth = authState.isAuthenticated;
     final user = authState.user;
     final isUnauthorized = state.matchedLocation == '/unauthorized';
+    final isVerifyEmail = state.matchedLocation == '/verify-email';
     final isLoggingIn =
         state.matchedLocation == '/login' ||
         state.matchedLocation == '/register' ||
-        state.matchedLocation == '/verify-email' ||
         state.matchedLocation == '/forgot-password';
 
     // Public marketplace browsing & Terms of Service are permitted without login
@@ -59,18 +60,25 @@ class RouterNotifier extends ChangeNotifier {
         state.matchedLocation.startsWith('/products/') ||
         state.matchedLocation.startsWith('/posts/');
 
-    if (!isAuth && !isLoggingIn && !isPublicRoute) {
+    if (!isAuth && !isLoggingIn && !isVerifyEmail && !isPublicRoute) {
       return '/login';
     }
 
     if (isUnauthorized) return null;
+
+    if (isVerifyEmail) {
+      if (isAuth && (user?.emailVerified ?? false)) {
+        return (user?.isBuyer ?? false) ? '/home' : '/unauthorized';
+      }
+      return null;
+    }
 
     if (isAuth && !isLoggingIn && !isPublicRoute && !(user?.isBuyer ?? false)) {
       return '/unauthorized';
     }
 
     if (isAuth && isLoggingIn) {
-      return '/home';
+      return (user?.isBuyer ?? false) ? '/home' : '/unauthorized';
     }
 
     return null;
@@ -142,7 +150,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/verify-email',
         builder: (context, state) {
-          final email = state.extra as String? ?? '';
+          final extraEmail = state.extra as String?;
+          final email = (extraEmail != null && extraEmail.trim().isNotEmpty)
+              ? extraEmail.trim()
+              : (ref.read(authNotifierProvider).user?.email ?? '');
           return VerifyEmailScreen(email: email);
         },
       ),
@@ -303,7 +314,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/profile/security',
-        builder: (context, state) => const BuyerMainScreen(initialIndex: 3),
+        builder: (context, state) =>
+            const BuyerMainScreen(initialIndex: 3, openSecurityDialog: true),
       ),
 
       // Sub-screens
@@ -372,7 +384,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/shipments/tracking/:id',
         builder: (context, state) {
           final id = state.pathParameters['id']!;
-          return ShipmentTrackingScreen(shipmentId: id);
+          final extra = state.extra is ShipmentTrackingModel
+              ? state.extra as ShipmentTrackingModel
+              : null;
+          return ShipmentTrackingScreen(
+            shipmentId: id,
+            initialShipment: extra,
+          );
         },
       ),
       GoRoute(

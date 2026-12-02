@@ -14,14 +14,40 @@ import '../widgets/edit_buyer_profile_sheet.dart';
 import '../widgets/saved_addresses_sheet.dart';
 
 class BuyerProfileScreen extends ConsumerStatefulWidget {
-  const BuyerProfileScreen({super.key});
+  final bool openSecurityDialog;
+
+  const BuyerProfileScreen({super.key, this.openSecurityDialog = false});
 
   @override
   ConsumerState<BuyerProfileScreen> createState() => _BuyerProfileScreenState();
 }
 
 class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
-  bool _hideBalance = false;
+  bool _securityDialogOpened = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openSecurityDialog) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _maybeOpenSecurityDialog();
+      });
+    }
+  }
+
+  Future<void> _maybeOpenSecurityDialog() async {
+    if (!mounted || _securityDialogOpened) return;
+    _securityDialogOpened = true;
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const ChangePasswordDialog(),
+    );
+    if (mounted && changed == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đổi mật khẩu thành công.')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,6 +55,7 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
     final user = authState.user;
     final walletState = ref.watch(sellerWalletNotifierProvider);
     final wallet = walletState.wallet;
+    final hideBalance = ref.watch(hideWalletBalanceProvider);
     final currencyFormatter = NumberFormat.currency(
       locale: 'vi_VN',
       symbol: '₫',
@@ -265,7 +292,7 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                       ),
                       IconButton(
                         icon: Icon(
-                          _hideBalance
+                          hideBalance
                               ? Icons.visibility_off_outlined
                               : Icons.visibility_outlined,
                           color: Colors.white70,
@@ -273,14 +300,15 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                         ),
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
-                        onPressed: () =>
-                            setState(() => _hideBalance = !_hideBalance),
+                        onPressed: () => ref
+                            .read(hideWalletBalanceProvider.notifier)
+                            .toggle(),
                       ),
                     ],
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    _hideBalance
+                    hideBalance
                         ? '****** ₫'
                         : (wallet != null
                               ? currencyFormatter.format(wallet.balance)

@@ -17,6 +17,25 @@ final orderShipmentsProvider = FutureProvider.autoDispose
       return ref.watch(shipmentRepositoryProvider).getOrderShipments(orderId);
     });
 
+final shipmentTrackingBundleProvider = FutureProvider.autoDispose
+    .family<ShipmentTrackingBundle, String>((ref, shipmentId) async {
+      final repo = ref.watch(shipmentRepositoryProvider);
+      final tracking = await repo.getTracking(shipmentId);
+      List<ShipmentTimelineEvent> events = tracking.timeline;
+      if (events.isEmpty) {
+        try {
+          events = await repo.getShipmentEvents(shipmentId);
+        } catch (_) {}
+      }
+      return ShipmentTrackingBundle(
+        tracking: tracking,
+        events: deduplicateShipmentEvents(events),
+        groupedEvents: groupShipmentEvents(events),
+        rawEventCount: events.length,
+        fetchedAt: DateTime.now(),
+      );
+    });
+
 class ShipmentRepository {
   final ApiClient client;
 
@@ -113,9 +132,36 @@ class ShipmentRepository {
       ApiEndpoints.inspectionSealLookup(cleanId),
     );
     if (response.data == null) {
-      throw AppException(message: 'Không tìm thấy thông tin tem niêm phong $cleanId');
+      throw AppException(
+        message: 'Không tìm thấy thông tin tem niêm phong $cleanId',
+      );
     }
     final data = response.data!['data'] ?? response.data!;
     return TamperSealModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  /// POST /api/v1/inspection/seal/scan
+  Future<void> recordSealScan({
+    required String tamperSealId,
+    String scanStage = 'DELIVERED_BUYER',
+    required String sealCondition, // INTACT | TAMPERED
+    String? locationText,
+    double? latitude,
+    double? longitude,
+    String? note,
+  }) async {
+    await client.post<Map<String, dynamic>>(
+      ApiEndpoints.inspectionSealScan,
+      data: <String, dynamic>{
+        'tamperSealId': tamperSealId.trim(),
+        'scanStage': scanStage,
+        'sealCondition': sealCondition,
+        if (locationText != null && locationText.trim().isNotEmpty)
+          'locationText': locationText.trim(),
+        if (latitude != null) 'latitude': latitude,
+        if (longitude != null) 'longitude': longitude,
+        if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      },
+    );
   }
 }

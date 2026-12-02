@@ -37,8 +37,22 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   void initState() {
     super.initState();
     Future.microtask(() {
+      if (!mounted) return;
+      ref.read(checkoutNotifierProvider.notifier).reset();
       ref.read(buyerNegotiationsNotifierProvider.notifier).fetchNegotiations();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant CheckoutScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.postId != widget.postId ||
+        oldWidget.negotiationId != widget.negotiationId) {
+      Future.microtask(() {
+        if (!mounted) return;
+        ref.read(checkoutNotifierProvider.notifier).reset();
+      });
+    }
   }
 
   @override
@@ -349,97 +363,144 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // Inspection Service Section
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: _requireInspection
-                          ? const Color(0xFF0D9488)
-                          : const Color(0xFFEEEEEE),
-                      width: _requireInspection ? 1.5 : 1.0,
+                // Inspection Service Section (disabled/hidden toggle when already pre-inspected)
+                if (product.isPreInspected)
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF0FDFA),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFF5EEAD4)),
                     ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFCCFBF1),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: const Icon(
-                              Icons.verified_user_rounded,
-                              color: Color(0xFF0F766E),
-                              size: 22,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    const Expanded(
-                                      child: Text(
-                                        'Kiểm Định Kỹ Thuật',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 1.5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFFEF3C7),
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(
-                                          color: const Color(0xFFFDE68A),
-                                        ),
-                                      ),
-                                      child: const Text(
-                                        'Khuyên dùng',
-                                        style: TextStyle(
-                                          color: Color(0xFF92400E),
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.verified_rounded,
+                          color: Color(0xFF0F766E),
+                          size: 22,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Sản phẩm đã qua kiểm định trước khi đăng bán',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13.5,
+                                  color: Color(0xFF0F766E),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Hỗ trợ 2 gói: KTV kiểm định tận nhà hoặc Vận chuyển kiểm định tại Hub',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade600,
-                                  ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${product.inspectionMethodLabel}${product.conditionGrade != null ? ' • Hạng ${product.conditionGrade}' : ''}${product.tamperSealId != null ? ' • Tem ${product.tamperSealId}' : ''}. Bạn có thể đặt mua trực tiếp mà không cần đăng ký kiểm định lại.',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF134E4A),
+                                  height: 1.35,
                                 ),
-                              ],
-                            ),
+                              ),
+                            ],
                           ),
-                          Switch(
-                            value: _requireInspection,
-                            activeColor: const Color(0xFF0D9488),
-                            onChanged: (val) =>
-                                setState(() => _requireInspection = val),
-                          ),
-                        ],
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _requireInspection
+                            ? const Color(0xFF0D9488)
+                            : const Color(0xFFEEEEEE),
+                        width: _requireInspection ? 1.5 : 1.0,
                       ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFCCFBF1),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(
+                                Icons.verified_user_rounded,
+                                color: Color(0xFF0F766E),
+                                size: 22,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Kiểm Định Kỹ Thuật',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.bold,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 1.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFFEF3C7),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                          border: Border.all(
+                                            color: const Color(0xFFFDE68A),
+                                          ),
+                                        ),
+                                        child: const Text(
+                                          'Khuyên dùng',
+                                          style: TextStyle(
+                                            color: Color(0xFF92400E),
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Hỗ trợ 2 gói: KTV kiểm định tận nhà hoặc Vận chuyển kiểm định tại Hub',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: _requireInspection,
+                              activeColor: const Color(0xFF0D9488),
+                              onChanged: (val) =>
+                                  setState(() => _requireInspection = val),
+                            ),
+                          ],
+                        ),
 
                       if (_requireInspection) ...[
                         const Divider(height: 24),
@@ -1237,7 +1298,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                 const SizedBox(height: 12),
 
                 // Payment Breakdown Card
-                if (!_requireInspection)
+                if (!_requireInspection || product.isPreInspected)
                   Builder(
                     builder: (context) {
                       if (!address.isValid) {
@@ -1261,6 +1322,12 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               : (quote.productPrice + quote.shippingFee);
                           final hasEnoughBalance = walletBalance >= total;
 
+                          final normalizedStatus = product.status.toUpperCase();
+                          final isListingPurchasable =
+                              normalizedStatus == 'ACTIVE' ||
+                              (normalizedStatus == 'RESERVED' &&
+                                  hasNegotiation);
+
                           return _buildStandardPaymentSection(
                             context: context,
                             quote: quote,
@@ -1271,6 +1338,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             checkoutState: checkoutState,
                             effectiveNegId: effectiveNegId,
                             shippingQuoteParams: shippingQuoteParams,
+                            isListingPurchasable: isListingPurchasable,
                           );
                         },
                         loading: () => const Center(
@@ -1328,7 +1396,102 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         loading: () => const Center(
           child: CircularProgressIndicator(color: AppColors.primary),
         ),
-        error: (e, _) => Center(child: Text('Lỗi: $e')),
+        error: (e, _) => _buildCheckoutLoadErrorView(context, e),
+      ),
+    );
+  }
+
+  Widget _buildCheckoutLoadErrorView(BuildContext context, Object error) {
+    final raw = error.toString();
+    final lower = raw.toLowerCase();
+    final isUnavailable =
+        lower.contains('not available for purchase') ||
+        lower.contains('already sold') ||
+        lower.contains('reserved');
+    final title = isUnavailable
+        ? 'Sản phẩm không còn khả dụng'
+        : 'Không thể tải thông tin đơn hàng';
+    final message = isUnavailable
+        ? 'Sản phẩm này đã được đặt mua hoặc không còn mở bán. Nếu bạn vừa thanh toán, hãy kiểm tra mục Đơn Mua.'
+        : raw;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE2E8F0)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                isUnavailable
+                    ? Icons.inventory_2_outlined
+                    : Icons.error_outline_rounded,
+                size: 48,
+                color: isUnavailable ? AppColors.primary : Colors.red.shade600,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF0F172A),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 13.5,
+                  color: Color(0xFF475569),
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => context.go('/orders'),
+                  child: const Text(
+                    'Xem Đơn Mua',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => context.go('/home'),
+                  child: const Text('Về Trang Chủ'),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -1343,6 +1506,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     required CheckoutState checkoutState,
     required String? effectiveNegId,
     required ({String postId, String? negotiationId}) shippingQuoteParams,
+    required bool isListingPurchasable,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1379,20 +1543,25 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Row(
-                    children: [
-                      const Text(
-                        'Cước vận chuyển ',
-                        style: TextStyle(fontSize: 13, color: Colors.black87),
-                      ),
-                      Text(
-                        '(${quote.provider})',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey,
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const Text(
+                          'Cước vận chuyển ',
+                          style: TextStyle(fontSize: 13, color: Colors.black87),
                         ),
-                      ),
-                    ],
+                        Flexible(
+                          child: Text(
+                            '(${quote.provider ?? 'Lalamove'})',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   Text(
                     currencyFormatter.format(quote.shippingFee),
@@ -1400,6 +1569,90 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                   ),
                 ],
               ),
+              if ((quote.serviceType != null &&
+                      quote.serviceType!.trim().isNotEmpty) ||
+                  quote.expectedDeliveryTime != null ||
+                  quote.expiresAt != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 6,
+                    children: [
+                      if (quote.serviceType != null &&
+                          quote.serviceType!.trim().isNotEmpty)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.local_shipping_outlined,
+                              size: 14,
+                              color: Color(0xFF475569),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Loại xe: ${_formatServiceType(quote.serviceType!)}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF334155),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (quote.expectedDeliveryTime != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.schedule_outlined,
+                              size: 14,
+                              color: Color(0xFF475569),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Dự kiến giao: ${DateFormat('HH:mm dd/MM').format(quote.expectedDeliveryTime!.toLocal())}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF334155),
+                              ),
+                            ),
+                          ],
+                        ),
+                      if (quote.expiresAt != null)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.timer_outlined,
+                              size: 14,
+                              color: Color(0xFFB45309),
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Hiệu lực báo giá đến ${DateFormat('HH:mm').format(quote.expiresAt!.toLocal())}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFFB45309),
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ],
               const Divider(height: 20),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1441,7 +1694,89 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
             ),
           ),
 
-        // Standard Submit Button
+        // Standard Submit Button — hide if order already placed or listing no longer available
+        if (checkoutState.successOrderId != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFECFDF5),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFA7F3D0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.check_circle, color: Color(0xFF059669), size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Đơn hàng đã được đặt thành công!',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF065F46),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: () => context.go('/orders'),
+                  child: const Text(
+                    'Xem Đơn Mua',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (!isListingPurchasable)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0xFFFECACA)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.info_outline, color: Color(0xFFB91C1C), size: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'Sản phẩm hiện không còn khả dụng để đặt mua.',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF991B1B),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: () => context.go('/orders'),
+                  child: const Text('Xem Đơn Mua'),
+                ),
+              ],
+            ),
+          )
+        else
         SizedBox(
           width: double.infinity,
           height: 52,
@@ -1479,26 +1814,28 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       context: context,
                       builder: (ctx) => AlertDialog(
                         title: const Text('Xác nhận đặt hàng'),
-                        content: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              isWallet
-                                  ? 'Hệ thống sẽ khấu trừ ${currencyFormatter.format(total)} từ Ví SecondLife của bạn và giữ an toàn trong Escrow.'
-                                  : 'Bạn sẽ tạo đơn hàng với tổng thanh toán ${currencyFormatter.format(total)} qua chuyển khoản VietQR.',
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '• Tiền sản phẩm: ${currencyFormatter.format(quote.productPrice)}\n'
-                              '• Phí vận chuyển: ${currencyFormatter.format(quote.shippingFee)}\n'
-                              '• Tổng thanh toán: ${currencyFormatter.format(total)}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: Color(0xFF334155),
+                        content: SingleChildScrollView(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                isWallet
+                                    ? 'Hệ thống sẽ khấu trừ ${currencyFormatter.format(total)} từ Ví SecondLife của bạn và giữ an toàn trong Escrow.'
+                                    : 'Bạn sẽ tạo đơn hàng với tổng thanh toán ${currencyFormatter.format(total)} qua chuyển khoản VietQR.',
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 8),
+                              Text(
+                                '• Tiền sản phẩm: ${currencyFormatter.format(quote.productPrice)}\n'
+                                '• Phí vận chuyển: ${currencyFormatter.format(quote.shippingFee)}\n'
+                                '• Tổng thanh toán: ${currencyFormatter.format(total)}',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF334155),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                         actions: [
                           TextButton(
@@ -1534,37 +1871,16 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                           '/order-bank-transfer/$orderId',
                         );
                       } else {
-                        showDialog(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) => AlertDialog(
-                            title: const Row(
-                              children: [
-                                Icon(Icons.check_circle, color: Colors.green),
-                                SizedBox(width: 8),
-                                Expanded(child: Text('Đặt Hàng Thành Công!')),
-                              ],
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Đặt hàng thành công! Tiền thanh toán đã được giữ an toàn trong Escrow.',
                             ),
-                            content: const Text(
-                              'Đơn hàng của bạn đã được ghi nhận. Tiền thanh toán được giữ an toàn trong Escrow và sẽ chỉ chuyển cho người bán khi bạn xác nhận nhận hàng.',
-                            ),
-                            actions: [
-                              ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                ),
-                                onPressed: () {
-                                  Navigator.pop(context);
-                                  context.go('/orders');
-                                },
-                                child: const Text(
-                                  'Xem Đơn Mua',
-                                  style: TextStyle(color: Colors.white),
-                                ),
-                              ),
-                            ],
+                            backgroundColor: Color(0xFF059669),
+                            behavior: SnackBarBehavior.floating,
                           ),
                         );
+                        context.go('/orders');
                       }
                     }
                   },
@@ -1911,8 +2227,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
           // Direct Bank Transfer via SePay
           InkWell(
-            onTap: () =>
-                setState(() => _selectedPaymentMethod = 'BANK_TRANSFER'),
+            onTap: () {
+              ref.read(checkoutNotifierProvider.notifier).clearError();
+              setState(() => _selectedPaymentMethod = 'BANK_TRANSFER');
+            },
             borderRadius: BorderRadius.circular(10),
             child: Container(
               padding: const EdgeInsets.all(12),
@@ -1935,8 +2253,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     value: 'BANK_TRANSFER',
                     groupValue: _selectedPaymentMethod,
                     activeColor: AppColors.primary,
-                    onChanged: (val) =>
-                        setState(() => _selectedPaymentMethod = val!),
+                    onChanged: (val) {
+                      ref.read(checkoutNotifierProvider.notifier).clearError();
+                      setState(() => _selectedPaymentMethod = val!);
+                    },
                   ),
                   const SizedBox(width: 4),
                   Expanded(
@@ -2006,7 +2326,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
 
           // SecondLife Escrow Wallet
           InkWell(
-            onTap: () => setState(() => _selectedPaymentMethod = 'WALLET'),
+            onTap: () {
+              ref.read(checkoutNotifierProvider.notifier).clearError();
+              setState(() => _selectedPaymentMethod = 'WALLET');
+            },
             borderRadius: BorderRadius.circular(10),
             child: Container(
               padding: const EdgeInsets.all(12),
@@ -2029,8 +2352,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     value: 'WALLET',
                     groupValue: _selectedPaymentMethod,
                     activeColor: AppColors.primary,
-                    onChanged: (val) =>
-                        setState(() => _selectedPaymentMethod = val!),
+                    onChanged: (val) {
+                      ref.read(checkoutNotifierProvider.notifier).clearError();
+                      setState(() => _selectedPaymentMethod = val!);
+                    },
                   ),
                   const SizedBox(width: 4),
                   Expanded(
@@ -2045,14 +2370,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               size: 18,
                             ),
                             const SizedBox(width: 6),
-                            const Text(
-                              'Ví SecondLife',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                            const Expanded(
+                              child: Text(
+                                'Ví SecondLife',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
-                            const Spacer(),
+                            const SizedBox(width: 8),
                             Text(
                               currencyFormatter.format(walletBalance),
                               style: TextStyle(
@@ -2237,6 +2566,28 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return isInspection
         ? 'Chưa thể tải báo giá kiểm định. Vui lòng kiểm tra kết nối và thử lại.'
         : 'Chưa thể tải báo giá vận chuyển. Vui lòng kiểm tra kết nối và thử lại.';
+  }
+
+  String _formatServiceType(String raw) {
+    final code = raw.trim().toUpperCase();
+    switch (code) {
+      case 'MOTORCYCLE':
+        return 'Xe máy';
+      case 'VAN':
+      case 'VAN500':
+        return 'Xe van 500kg';
+      case 'VAN1000':
+        return 'Xe van 1 tấn';
+      case 'TRUCK550':
+      case 'TRUCK500':
+        return 'Xe tải 500kg';
+      case 'TRUCK1000':
+        return 'Xe tải 1 tấn';
+      case 'TRUCK2000':
+        return 'Xe tải 2 tấn';
+      default:
+        return raw.trim();
+    }
   }
 
   Widget _buildQuoteErrorBox({

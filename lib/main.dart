@@ -8,7 +8,11 @@ import 'features/shipments/data/shipment_repository.dart';
 import 'features/inspection/presentation/inspection_providers.dart';
 import 'package:secondlife_realtime/secondlife_realtime.dart';
 import 'features/auth/presentation/auth_providers.dart';
+import 'features/checkout/presentation/checkout_providers.dart';
+import 'features/negotiations/presentation/negotiation_providers.dart';
 import 'features/orders/presentation/buyer_order_providers.dart';
+import 'features/reports/presentation/report_providers.dart';
+import 'features/reviews/presentation/order_review_providers.dart';
 import 'features/wallet/presentation/wallet_providers.dart';
 import 'features/chat/presentation/chat_providers.dart';
 import 'features/notifications/presentation/notification_providers.dart';
@@ -174,14 +178,33 @@ class _SecondLifeBuyerAppState extends ConsumerState<SecondLifeBuyerApp>
             ref.read(sellerWalletNotifierProvider.notifier).loadWalletData(),
           );
         }
+        if (needs('ORDER') || needs('WALLET')) {
+          ref.invalidate(orderBankPaymentProvider);
+          ref.invalidate(orderReviewProvider);
+          ref.invalidate(sellerReviewsProvider);
+          ref.invalidate(sellerReviewSummaryProvider);
+        }
+        if (needs('NEGOTIATION') &&
+            container.exists(buyerNegotiationsNotifierProvider)) {
+          jobs.add(
+            ref
+                .read(buyerNegotiationsNotifierProvider.notifier)
+                .fetchNegotiations(),
+          );
+        }
+        if ((needs('REPORT') || needs('DISPUTE')) &&
+            container.exists(buyerReportsProvider)) {
+          ref.invalidate(buyerReportsProvider);
+        }
         if (needs('INSPECTION') &&
             container.exists(myBuyerInspectionOrdersProvider)) {
           ref.invalidate(myBuyerInspectionOrdersProvider);
           ref.invalidate(inspectionReturnFeeProvider);
         }
-        if (needs('SHIPMENT')) {
+        if (needs('SHIPMENT') || needs('ORDER')) {
           ref.invalidate(orderShipmentsProvider);
           ref.invalidate(inspectionOrderShipmentsProvider);
+          ref.invalidate(shipmentTrackingBundleProvider);
         }
         if (needs('ORDER') || needs('INSPECTION') || needs('SHIPMENT')) {
           if (container.exists(buyerOrdersNotifierProvider)) {

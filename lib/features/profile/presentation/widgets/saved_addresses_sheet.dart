@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/network/error_handler.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../auth/presentation/auth_providers.dart';
 import '../../../checkout/domain/checkout_models.dart';
 import '../../../checkout/presentation/checkout_providers.dart';
 import '../../../checkout/presentation/screens/delivery_address_picker_screen.dart';
@@ -69,14 +70,25 @@ class _SavedAddressesSheetState extends ConsumerState<SavedAddressesSheet> {
     }
   }
 
+  Future<void> _syncSelectedAddress() async {
+    final defaultEntry =
+        _addresses.where((e) => e.isDefault).firstOrNull ??
+        (_addresses.isNotEmpty ? _addresses.first : null);
+    await ref
+        .read(selectedDeliveryAddressProvider.notifier)
+        .syncFromServer(preferred: defaultEntry?.address);
+    ref.invalidate(shippingQuoteProvider);
+  }
+
   Future<void> _addAddress() async {
     if (_isBusy) return;
+    final user = ref.read(authNotifierProvider).user;
     final picked = await Navigator.of(context).push<DeliveryAddressModel>(
       MaterialPageRoute(
         builder: (_) => DeliveryAddressPickerScreen(
           initialAddress: DeliveryAddressModel(
-            name: '',
-            phone: '',
+            name: user?.fullName ?? '',
+            phone: user?.phone ?? '',
             address: '',
             latitude: 0,
             longitude: 0,
@@ -89,6 +101,7 @@ class _SavedAddressesSheetState extends ConsumerState<SavedAddressesSheet> {
     try {
       await ref.read(checkoutRepositoryProvider).saveDeliveryAddress(picked);
       await _loadAddresses();
+      await _syncSelectedAddress();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -121,6 +134,7 @@ class _SavedAddressesSheetState extends ConsumerState<SavedAddressesSheet> {
           .read(checkoutRepositoryProvider)
           .setDefaultDeliveryAddress(entry.id);
       await _loadAddresses();
+      await _syncSelectedAddress();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -168,6 +182,7 @@ class _SavedAddressesSheetState extends ConsumerState<SavedAddressesSheet> {
           .read(checkoutRepositoryProvider)
           .deleteDeliveryAddress(entry.id);
       await _loadAddresses();
+      await _syncSelectedAddress();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

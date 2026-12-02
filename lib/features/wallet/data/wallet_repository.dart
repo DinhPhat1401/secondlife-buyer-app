@@ -25,10 +25,19 @@ class WalletRepository {
   Future<List<WalletTransactionModel>> getTransactions({
     int page = 0,
     int size = 20,
+    String? type,
   }) async {
+    final queryParams = <String, dynamic>{
+      'page': page,
+      'size': size,
+      'sort': 'createdAt,desc',
+    };
+    if (type != null && type.trim().isNotEmpty && type.toUpperCase() != 'ALL') {
+      queryParams['type'] = type.trim().toUpperCase();
+    }
     final response = await client.get<Map<String, dynamic>>(
       ApiEndpoints.walletTransactions,
-      queryParameters: {'page': page, 'size': size, 'sort': 'createdAt,desc'},
+      queryParameters: queryParams,
     );
     final data = response.data;
     List<dynamic> list = [];

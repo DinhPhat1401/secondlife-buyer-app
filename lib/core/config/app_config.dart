@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AppConfig {
@@ -17,7 +18,9 @@ class AppConfig {
     try {
       final saved = await _storage.read(key: _storageKey);
       if (saved != null && saved.trim().isNotEmpty) {
-        if (saved.contains('127.0.0.1') || saved.contains('10.0.2.2')) {
+        final isLocalDev =
+            saved.contains('127.0.0.1') || saved.contains('10.0.2.2');
+        if (isLocalDev && !kDebugMode) {
           await _storage.delete(key: _storageKey);
           _customBaseUrl = null;
         } else {

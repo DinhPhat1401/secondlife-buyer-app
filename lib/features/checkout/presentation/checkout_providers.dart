@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../marketplace/presentation/marketplace_providers.dart';
 import '../../orders/presentation/buyer_order_providers.dart';
 import '../../wallet/presentation/wallet_providers.dart';
 import '../data/checkout_repository.dart';
@@ -104,6 +105,57 @@ class SelectedDeliveryAddressNotifier extends Notifier<DeliveryAddressModel> {
       // The locally saved address remains available when the network is unavailable.
     }
   }
+
+  /// Syncs the selected delivery address directly from server after address book CRUD.
+  Future<void> syncFromServer({DeliveryAddressModel? preferred}) async {
+    _selectionRevision++;
+    final user = ref.read(authNotifierProvider).user;
+    if (preferred != null && preferred.isValid) {
+      state = preferred;
+      if (user != null && user.id.isNotEmpty) {
+        try {
+          await ref
+              .read(secureStorageProvider)
+              .saveDeliveryAddress(userId: user.id, address: preferred.toJson());
+        } catch (_) {}
+      }
+      return;
+    }
+    try {
+      final savedOnServer = await ref
+          .read(checkoutRepositoryProvider)
+          .getSavedDeliveryAddress();
+      if (!ref.mounted) return;
+      if (savedOnServer != null && savedOnServer.isValid) {
+        state = savedOnServer;
+        if (user != null && user.id.isNotEmpty) {
+          try {
+            await ref
+                .read(secureStorageProvider)
+                .saveDeliveryAddress(
+                  userId: user.id,
+                  address: savedOnServer.toJson(),
+                );
+          } catch (_) {}
+        }
+      } else {
+        state = DeliveryAddressModel(
+          name: user?.fullName ?? '',
+          phone: user?.phone ?? '',
+          latitude: 0,
+          longitude: 0,
+          address: '',
+        );
+        if (user != null && user.id.isNotEmpty) {
+          try {
+            await ref
+                .read(secureStorageProvider)
+                .clearDeliveryAddress(user.id);
+          } catch (_) {}
+        }
+      }
+    } catch (_) {}
+  }
 }
 
 final selectedDeliveryAddressProvider =
@@ -151,13 +203,29 @@ class CheckoutState {
 }
 
 final checkoutNotifierProvider =
-    NotifierProvider<CheckoutNotifier, CheckoutState>(CheckoutNotifier.new);
+    NotifierProvider.autoDispose<CheckoutNotifier, CheckoutState>(
+      CheckoutNotifier.new,
+    );
 
 class CheckoutNotifier extends Notifier<CheckoutState> {
   final CheckoutRequestIds _requestIds = CheckoutRequestIds();
 
   @override
-  CheckoutState build() => const CheckoutState();
+  CheckoutState build() {
+    ref.onDispose(_requestIds.clear);
+    return const CheckoutState();
+  }
+
+  void reset() {
+    _requestIds.clear();
+    state = const CheckoutState();
+  }
+
+  void clearError() {
+    if (state.errorMessage != null) {
+      state = state.copyWith(errorMessage: null);
+    }
+  }
 
   Future<String?> submitOrder({
     required String postId,
@@ -195,6 +263,8 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
       }
 
       ref.invalidate(buyerOrdersNotifierProvider);
+      ref.invalidate(postDetailProvider(postId));
+      ref.invalidate(marketplacePostsProvider);
       _requestIds.clear();
       state = state.copyWith(isSubmitting: false, successOrderId: orderId);
       return orderId;
@@ -206,7 +276,7 @@ class CheckoutNotifier extends Notifier<CheckoutState> {
 }
 
 final orderBankPaymentProvider =
-    FutureProvider.family<OrderBankPaymentResponse, String>((
+    FutureProvider.autoDispose.family<OrderBankPaymentResponse, String>((
       ref,
       orderId,
     ) async {

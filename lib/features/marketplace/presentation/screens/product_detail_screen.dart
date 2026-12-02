@@ -7,9 +7,12 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/address_formatter.dart';
 import '../../../auth/presentation/auth_providers.dart';
+import '../../../catalog/presentation/catalog_providers.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
 import '../../../reviews/presentation/order_review_providers.dart';
 import '../../../reviews/presentation/widgets/seller_reviews_sheet.dart';
+import '../../../shipments/data/shipment_repository.dart';
+import '../../../shipments/presentation/widgets/tamper_seal_lookup_sheet.dart';
 import '../../domain/marketplace_models.dart';
 import '../marketplace_providers.dart';
 
@@ -204,6 +207,15 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                               color: AppColors.primary,
                             ),
                           ),
+                          if (product.formattedOriginalPrice != null)
+                            Text(
+                              product.formattedOriginalPrice!,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.grey.shade500,
+                                decoration: TextDecoration.lineThrough,
+                              ),
+                            ),
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 8,
@@ -225,6 +237,36 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                               ),
                             ),
                           ),
+                          if (product.isPreInspected)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFCCFBF1),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.verified_rounded,
+                                    size: 13,
+                                    color: Color(0xFF0F766E),
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Đã kiểm định',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF0F766E),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           if (!isListingActive)
                             Container(
                               padding: const EdgeInsets.symmetric(
@@ -256,6 +298,8 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                           height: 1.3,
                         ),
                       ),
+                      const SizedBox(height: 10),
+                      _buildListingMetadataChips(context, product),
                       const SizedBox(height: 12),
 
                       // Escrow protection banner
@@ -301,76 +345,83 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       ),
                       const SizedBox(height: 8),
 
-                      // Technical Inspection Add-on Banner
-                      Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF0FDFA),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFCCFBF1)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.verified_user_outlined,
-                              color: Color(0xFF0F766E),
-                              size: 22,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      const Expanded(
-                                        child: Text(
-                                          'Hỗ Trợ Kiểm Định Kỹ Thuật (KTV)',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: Color(0xFF0F766E),
-                                            fontWeight: FontWeight.bold,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 5,
-                                          vertical: 1,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: const Color(0xFFFEF3C7),
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                        ),
-                                        child: const Text(
-                                          'Tại nhà / Hub',
-                                          style: TextStyle(
-                                            fontSize: 9,
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFF92400E),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  Text(
-                                    'KTV kiểm tra bo mạch, quay video test và dán tem niêm phong. Tùy chọn khi bấm Mua Ngay.',
-                                    style: TextStyle(
-                                      color: Colors.teal.shade800,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
+                      // Pre-listing verified inspection badge OR generic inspection add-on banner
+                      if (product.isPreInspected)
+                        _buildPreInspectedCard(context, product)
+                      else
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFF0FDFA),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFCCFBF1)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.verified_user_outlined,
+                                color: Color(0xFF0F766E),
+                                size: 22,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        const Expanded(
+                                          child: Text(
+                                            'Hỗ Trợ Kiểm Định Kỹ Thuật (KTV)',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Color(0xFF0F766E),
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 5,
+                                            vertical: 1,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: const Color(0xFFFEF3C7),
+                                            borderRadius: BorderRadius.circular(
+                                              4,
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Tại nhà / Hub',
+                                            style: TextStyle(
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.bold,
+                                              color: Color(0xFF92400E),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    Text(
+                                      'KTV kiểm tra bo mạch, quay video test và dán tem niêm phong. Tùy chọn khi bấm Mua Ngay.',
+                                      style: TextStyle(
+                                        color: Colors.teal.shade800,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
+                      if (product.hasShippingPackage) ...[
+                        const SizedBox(height: 8),
+                        _buildShippingPackageCard(product),
+                      ],
                     ],
                   ),
                 ),
@@ -769,6 +820,236 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildListingMetadataChips(
+    BuildContext context,
+    MarketplaceProductModel product,
+  ) {
+    final categories = ref.watch(categoriesProvider).asData?.value ?? const [];
+    String? resolvedCategoryName = product.categoryName;
+    if ((resolvedCategoryName == null || resolvedCategoryName.isEmpty) &&
+        product.categoryId != null) {
+      for (final c in categories) {
+        if (c.id == product.categoryId) {
+          resolvedCategoryName = c.name;
+          break;
+        }
+      }
+    }
+
+    final chips = <(IconData, String)>[];
+    if (product.brand != null && product.brand!.isNotEmpty) {
+      chips.add((Icons.branding_watermark_outlined, 'Hãng: ${product.brand}'));
+    }
+    if (product.model != null && product.model!.isNotEmpty) {
+      chips.add((Icons.devices_other_outlined, 'Model: ${product.model}'));
+    }
+    if (resolvedCategoryName != null && resolvedCategoryName.isNotEmpty) {
+      chips.add((Icons.category_outlined, resolvedCategoryName));
+    }
+    if (product.itemName != null && product.itemName!.isNotEmpty) {
+      chips.add((Icons.label_outline_rounded, product.itemName!));
+    }
+
+    if (chips.isEmpty) return const SizedBox.shrink();
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: chips
+          .map(
+            (chip) => Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(chip.$1, size: 13, color: const Color(0xFF475569)),
+                  const SizedBox(width: 4),
+                  Text(
+                    chip.$2,
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFF334155),
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+          .toList(),
+    );
+  }
+
+  Widget _buildPreInspectedCard(
+    BuildContext context,
+    MarketplaceProductModel product,
+  ) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF0FDFA),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFF5EEAD4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(
+                Icons.verified_rounded,
+                color: Color(0xFF0F766E),
+                size: 22,
+              ),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Đã Kiểm Định Kỹ Thuật Trước Khi Đăng Bán',
+                  style: TextStyle(
+                    color: Color(0xFF0F766E),
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              _infoBadge(product.inspectionMethodLabel, const Color(0xFF0F766E)),
+              if (product.conditionGrade != null &&
+                  product.conditionGrade!.isNotEmpty)
+                _infoBadge(
+                  'Xếp hạng: ${product.conditionGrade}',
+                  const Color(0xFF1D4ED8),
+                ),
+              if (product.conditionScore != null)
+                _infoBadge(
+                  'Điểm: ${product.conditionScore!.toStringAsFixed(0)}/100',
+                  const Color(0xFF047857),
+                ),
+            ],
+          ),
+          if (product.tamperSealId != null &&
+              product.tamperSealId!.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Mã tem niêm phong: ${product.tamperSealId}',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF134E4A),
+                    ),
+                  ),
+                ),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    foregroundColor: const Color(0xFF0F766E),
+                  ),
+                  onPressed: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      shape: const RoundedRectangleBorder(
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(20),
+                        ),
+                      ),
+                      builder: (_) => TamperSealLookupSheet(
+                        repository: ref.read(shipmentRepositoryProvider),
+                        initialSealId: product.tamperSealId,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 15),
+                  label: const Text(
+                    'Tra cứu tem',
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _infoBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShippingPackageCard(MarketplaceProductModel product) {
+    final parts = <String>[];
+    if (product.formattedWeight.isNotEmpty) {
+      parts.add('Khối lượng: ${product.formattedWeight}');
+    }
+    if (product.formattedDimensions.isNotEmpty) {
+      parts.add('Kích thước: ${product.formattedDimensions}');
+    }
+    if (parts.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.inventory_2_outlined,
+            size: 18,
+            color: Color(0xFF475569),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Kiện hàng vận chuyển • ${parts.join(' • ')}',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: Color(0xFF334155),
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

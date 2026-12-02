@@ -13,6 +13,9 @@ final buyerOrderRepositoryProvider = Provider<BuyerOrderRepository>((ref) {
 
 class BuyerOrdersState {
   final bool isLoading;
+  final bool isLoadingMore;
+  final int page;
+  final bool hasMore;
   final String? errorMessage;
   final List<BuyerOrderModel> orders;
   final OrderStatus? filterStatus;
@@ -20,6 +23,9 @@ class BuyerOrdersState {
 
   const BuyerOrdersState({
     this.isLoading = false,
+    this.isLoadingMore = false,
+    this.page = 0,
+    this.hasMore = false,
     this.errorMessage,
     this.orders = const [],
     this.filterStatus,
@@ -28,6 +34,9 @@ class BuyerOrdersState {
 
   BuyerOrdersState copyWith({
     bool? isLoading,
+    bool? isLoadingMore,
+    int? page,
+    bool? hasMore,
     String? errorMessage,
     List<BuyerOrderModel>? orders,
     OrderStatus? filterStatus,
@@ -36,6 +45,9 @@ class BuyerOrdersState {
   }) {
     return BuyerOrdersState(
       isLoading: isLoading ?? this.isLoading,
+      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
+      page: page ?? this.page,
+      hasMore: hasMore ?? this.hasMore,
       errorMessage: errorMessage,
       orders: orders ?? this.orders,
       filterStatus: clearFilter ? null : (filterStatus ?? this.filterStatus),
@@ -47,26 +59,32 @@ class BuyerOrdersState {
     Iterable<BuyerOrderModel> result = orders;
     if (filterStatus != null) {
       if (filterStatus == OrderStatus.cancelled) {
-        result = result.where((o) =>
-            o.status == OrderStatus.cancelled ||
-            o.status == OrderStatus.expired);
+        result = result.where(
+          (o) =>
+              o.status == OrderStatus.cancelled ||
+              o.status == OrderStatus.expired,
+        );
       } else {
         result = result.where((o) => o.status == filterStatus);
       }
     }
     final q = searchQuery.trim().toLowerCase();
     if (q.isNotEmpty) {
-      result = result.where((o) =>
-          o.postTitle.toLowerCase().contains(q) ||
-          o.id.toLowerCase().contains(q) ||
-          o.sellerName.toLowerCase().contains(q));
+      result = result.where(
+        (o) =>
+            o.postTitle.toLowerCase().contains(q) ||
+            o.id.toLowerCase().contains(q) ||
+            o.sellerName.toLowerCase().contains(q),
+      );
     }
     return result.toList();
   }
 }
 
 final buyerOrdersNotifierProvider =
-    NotifierProvider<BuyerOrdersNotifier, BuyerOrdersState>(BuyerOrdersNotifier.new);
+    NotifierProvider<BuyerOrdersNotifier, BuyerOrdersState>(
+      BuyerOrdersNotifier.new,
+    );
 
 class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
   @override
@@ -89,16 +107,50 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
     final activeQuery = query ?? state.searchQuery;
     state = state.copyWith(
       isLoading: true,
+      isLoadingMore: false,
       errorMessage: null,
       searchQuery: activeQuery,
     );
     try {
-      final list = await _repo.getBuyerOrders(query: activeQuery);
+      final res = await _repo.getBuyerOrdersPage(query: activeQuery, page: 0);
       if (!ref.mounted || generation != _readGeneration) return;
-      state = state.copyWith(isLoading: false, orders: list);
+      state = state.copyWith(
+        isLoading: false,
+        orders: res.items,
+        page: res.page,
+        hasMore: res.hasMore,
+      );
     } catch (e) {
       if (!ref.mounted || generation != _readGeneration) return;
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
+    }
+  }
+
+  Future<void> loadMore() async {
+    if (state.isLoading || state.isLoadingMore || !state.hasMore) return;
+    final generation = _readGeneration;
+    final nextPage = state.page + 1;
+    state = state.copyWith(isLoadingMore: true, errorMessage: null);
+    try {
+      final res = await _repo.getBuyerOrdersPage(
+        query: state.searchQuery,
+        page: nextPage,
+      );
+      if (!ref.mounted || generation != _readGeneration) return;
+      final existingIds = state.orders.map((o) => o.id).toSet();
+      final merged = [
+        ...state.orders,
+        ...res.items.where((o) => !existingIds.contains(o.id)),
+      ];
+      state = state.copyWith(
+        isLoadingMore: false,
+        orders: merged,
+        page: res.page,
+        hasMore: res.hasMore && res.items.isNotEmpty,
+      );
+    } catch (e) {
+      if (!ref.mounted || generation != _readGeneration) return;
+      state = state.copyWith(isLoadingMore: false, errorMessage: e.toString());
     }
   }
 
@@ -117,7 +169,9 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
   Future<bool> confirmDelivery(String orderId) async {
     try {
       final updated = await _repo.confirmDelivery(orderId);
-      final updatedList = state.orders.map((o) => o.id == orderId ? updated : o).toList();
+      final updatedList = state.orders
+          .map((o) => o.id == orderId ? updated : o)
+          .toList();
       state = state.copyWith(orders: updatedList);
       return true;
     } catch (e) {
@@ -126,10 +180,20 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
     }
   }
 
-  Future<bool> cancelOrder(String orderId, {String? reason}) async {
+  Future<bool> cancelOrder(
+    String orderId, {
+    String? reason,
+    String reasonCode = 'BUYER_REQUESTED',
+  }) async {
     try {
-      final updated = await _repo.cancelOrder(orderId, reason: reason);
-      final updatedList = state.orders.map((o) => o.id == orderId ? updated : o).toList();
+      final updated = await _repo.cancelOrder(
+        orderId,
+        reason: reason,
+        reasonCode: reasonCode,
+      );
+      final updatedList = state.orders
+          .map((o) => o.id == orderId ? updated : o)
+          .toList();
       state = state.copyWith(orders: updatedList);
       return true;
     } catch (e) {

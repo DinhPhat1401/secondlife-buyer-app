@@ -130,10 +130,30 @@ void main() {
         shippingFee: 50000,
         totalAmount: 1550000,
         status: OrderStatus.shipping,
+        rawStatus: 'SHIPPING',
+        escrowStatus: 'HELD',
       );
 
-      expect(orderShipping.canConfirmDelivered, isTrue);
+      // Delivery confirmation is only allowed once carrier marks order DELIVERED
+      expect(orderShipping.canConfirmDelivered, isFalse);
       expect(orderShipping.canCancel, isFalse);
+
+      final orderDelivered = BuyerOrderModel(
+        id: 'ord-1b',
+        postTitle: 'Tủ lạnh mini',
+        sellerId: 's-1',
+        sellerName: 'Shop A',
+        deliveryAddress: 'Hà Nội',
+        itemPrice: 1500000,
+        shippingFee: 50000,
+        totalAmount: 1550000,
+        status: OrderStatus.delivered,
+        rawStatus: 'DELIVERED',
+        escrowStatus: 'HELD',
+      );
+
+      expect(orderDelivered.canConfirmDelivered, isTrue);
+      expect(orderDelivered.canCancel, isFalse);
 
       final orderPending = BuyerOrderModel(
         id: 'ord-2',

@@ -37,9 +37,13 @@ class TamperSealLookupSheet extends StatefulWidget {
 
 class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
   late final TextEditingController _controller;
+  final TextEditingController _scanNoteController = TextEditingController();
   bool _isLoading = false;
+  bool _isRecordingScan = false;
+  String _selectedScanCondition = 'INTACT';
   TamperSealModel? _sealResult;
   String? _errorMessage;
+  String? _scanSuccessMessage;
 
   @override
   void initState() {
@@ -53,7 +57,43 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
   @override
   void dispose() {
     _controller.dispose();
+    _scanNoteController.dispose();
     super.dispose();
+  }
+
+  Future<void> _recordBuyerSealScan() async {
+    final seal = _sealResult;
+    if (seal == null || _isRecordingScan) return;
+    setState(() {
+      _isRecordingScan = true;
+      _errorMessage = null;
+      _scanSuccessMessage = null;
+    });
+    try {
+      await widget.repository.recordSealScan(
+        tamperSealId: seal.tamperSealId,
+        scanStage: 'DELIVERED_BUYER',
+        sealCondition: _selectedScanCondition,
+        note: _scanNoteController.text.trim().isEmpty
+            ? null
+            : _scanNoteController.text.trim(),
+      );
+      _scanNoteController.clear();
+      if (!mounted) return;
+      setState(() {
+        _isRecordingScan = false;
+        _scanSuccessMessage = _selectedScanCondition == 'INTACT'
+            ? 'Đã ghi nhận tem niêm phong nguyên vẹn khi nhận hàng.'
+            : 'Đã ghi nhận cảnh báo tem bị rách/bóc và thông báo đến hệ thống.';
+      });
+      await _verify();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isRecordingScan = false;
+        _errorMessage = 'Không thể ghi nhận tình trạng tem: $e';
+      });
+    }
   }
 
   Future<void> _verify() async {
@@ -110,15 +150,21 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Row(
-                  children: [
-                    Icon(Icons.verified_outlined, color: Color(0xFF059669), size: 22),
-                    SizedBox(width: 8),
-                    Text(
-                      'Tra Cứu Tem Niêm Phong',
-                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-                    ),
-                  ],
+                const Expanded(
+                  child: Row(
+                    children: [
+                      Icon(Icons.verified_outlined, color: Color(0xFF059669), size: 22),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Tra Cứu Tem Niêm Phong',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 IconButton(
                   icon: const Icon(Icons.close, color: AppColors.textSecondary),
@@ -364,6 +410,129 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
                         );
                       }),
                     ],
+                    if (_scanSuccessMessage != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: const Color(0xFF86EFAC)),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.check_circle_outline,
+                              size: 16,
+                              color: Color(0xFF059669),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                _scanSuccessMessage!,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF065F46),
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    const Divider(height: 20),
+                    const Text(
+                      'Xác nhận tình trạng tem (Người mua nhận hàng)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text(
+                              'Nguyên vẹn',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            selected: _selectedScanCondition == 'INTACT',
+                            selectedColor: const Color(0xFFDCFCE7),
+                            onSelected: (_) => setState(
+                              () => _selectedScanCondition = 'INTACT',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ChoiceChip(
+                            label: const Text(
+                              'Bị rách / Mở',
+                              style: TextStyle(fontSize: 11.5),
+                            ),
+                            selected: _selectedScanCondition == 'TAMPERED',
+                            selectedColor: const Color(0xFFFEE2E2),
+                            onSelected: (_) => setState(
+                              () => _selectedScanCondition = 'TAMPERED',
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _scanNoteController,
+                      maxLines: 2,
+                      decoration: InputDecoration(
+                        hintText: 'Ghi chú tình trạng gói hàng / tem (tùy chọn)',
+                        isDense: true,
+                        filled: true,
+                        fillColor: Colors.white,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                      ),
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: _selectedScanCondition == 'INTACT'
+                              ? const Color(0xFF059669)
+                              : AppColors.error,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        onPressed: _isRecordingScan
+                            ? null
+                            : _recordBuyerSealScan,
+                        icon: _isRecordingScan
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.fact_check_outlined, size: 16),
+                        label: const Text(
+                          'Ghi nhận tình trạng tem',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),

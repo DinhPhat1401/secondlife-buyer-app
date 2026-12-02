@@ -6,6 +6,9 @@ class NegotiationModel {
   final String buyerName;
   final String? sellerId;
   final String sellerName;
+  final String? proposerId;
+  final String? proposerRole;
+  final String proposedByRole;
   final double offeredPrice;
   final double? originalPrice;
   final String status;
@@ -21,6 +24,9 @@ class NegotiationModel {
     this.buyerName = 'Người mua',
     this.sellerId,
     this.sellerName = 'Người bán',
+    this.proposerId,
+    this.proposerRole,
+    this.proposedByRole = 'BUYER',
     required this.offeredPrice,
     this.originalPrice,
     required this.status,
@@ -35,6 +41,17 @@ class NegotiationModel {
   bool get isCancelled => status.toUpperCase() == 'CANCELLED';
   bool get isCompleted => status.toUpperCase() == 'COMPLETED';
   bool get isExpired => status.toUpperCase() == 'EXPIRED';
+
+  bool get isSellerProposed =>
+      proposedByRole.toUpperCase() == 'SELLER' ||
+      proposerRole?.toLowerCase() == 'seller' ||
+      id.startsWith('seller-offer-') ||
+      id.startsWith('seller-sug-') ||
+      (proposerId != null &&
+          sellerId != null &&
+          proposerId!.isNotEmpty &&
+          sellerId!.isNotEmpty &&
+          proposerId!.toLowerCase() == sellerId!.toLowerCase());
 
   DateTime? get expiredAtLocal {
     if (expiredAt == null || expiredAt!.trim().isEmpty) return null;
@@ -62,25 +79,31 @@ class NegotiationModel {
   }
 
   factory NegotiationModel.fromJson(Map<String, dynamic> json) {
+    final rawProposedByRole = json['proposedByRole']?.toString().trim();
     return NegotiationModel(
       id: json['id']?.toString() ?? '',
       postId: json['postId']?.toString() ?? '',
       postTitle: json['postTitle']?.toString() ?? json['title']?.toString() ?? '',
-      buyerId: json['buyerId']?.toString(),
+      buyerId: json['buyerId']?.toString() ?? json['buyer']?['id']?.toString(),
       buyerName: json['buyerName']?.toString() ??
           json['buyer']?['fullName']?.toString() ??
           json['buyer']?['name']?.toString() ??
           '',
-      sellerId: json['sellerId']?.toString(),
+      sellerId: json['sellerId']?.toString() ?? json['seller']?['id']?.toString(),
       sellerName: json['sellerName']?.toString() ??
           json['seller']?['fullName']?.toString() ??
           json['seller']?['name']?.toString() ??
           '',
+      proposerId: (json['proposerId'] ?? json['proposedBy'] ?? json['createdBy'])?.toString(),
+      proposerRole: (json['proposerRole'] ?? json['senderRole'])?.toString(),
+      proposedByRole: (rawProposedByRole != null && rawProposedByRole.isNotEmpty)
+          ? rawProposedByRole.toUpperCase()
+          : 'BUYER',
       offeredPrice: _parseDouble(json['offeredPrice']) ?? 0.0,
       originalPrice: _parseDouble(json['originalPrice'] ?? json['postPrice']),
       status: json['status']?.toString().toUpperCase() ?? 'PENDING',
       createdAt: json['createdAt']?.toString(),
-      expiredAt: json['expiredAt']?.toString(),
+      expiredAt: (json['expiredAt'] ?? json['expiresAt'])?.toString(),
       productImageUrl: json['productImageUrl']?.toString() ?? json['thumbnailUrl']?.toString(),
     );
   }
@@ -93,6 +116,9 @@ class NegotiationModel {
     String? buyerName,
     String? sellerId,
     String? sellerName,
+    String? proposerId,
+    String? proposerRole,
+    String? proposedByRole,
     double? offeredPrice,
     double? originalPrice,
     String? status,
@@ -108,6 +134,9 @@ class NegotiationModel {
       buyerName: buyerName ?? this.buyerName,
       sellerId: sellerId ?? this.sellerId,
       sellerName: sellerName ?? this.sellerName,
+      proposerId: proposerId ?? this.proposerId,
+      proposerRole: proposerRole ?? this.proposerRole,
+      proposedByRole: proposedByRole ?? this.proposedByRole,
       offeredPrice: offeredPrice ?? this.offeredPrice,
       originalPrice: originalPrice ?? this.originalPrice,
       status: status ?? this.status,

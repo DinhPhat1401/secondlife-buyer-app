@@ -64,6 +64,7 @@ class ApiEndpoints {
 
   // Posts & Listings
   static const String posts = '/api/v1/posts';
+  static const String postsSearch = '/api/v1/posts/search';
   static const String postsInit = '/api/v1/posts/init';
   static const String myPosts = '/api/v1/posts/my-posts';
   static String postDetail(String postId) => '/api/v1/posts/$postId';

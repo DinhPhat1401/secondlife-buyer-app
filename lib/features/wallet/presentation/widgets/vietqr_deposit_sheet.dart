@@ -44,6 +44,22 @@ class _VietQrDepositSheetState extends ConsumerState<VietQrDepositSheet> {
   void initState() {
     super.initState();
     _depositInfo = widget.initialDepositInfo;
+    if (_depositInfo != null) {
+      _remainingTime = _resolveInitialRemaining(_depositInfo);
+      _startCountdown(resetDuration: false);
+    }
+  }
+
+  Duration _resolveInitialRemaining(Map<String, dynamic>? info) {
+    final rawExpires = info?['expiresAt']?.toString();
+    if (rawExpires != null && rawExpires.trim().isNotEmpty) {
+      final parsed = DateTime.tryParse(rawExpires)?.toLocal();
+      if (parsed != null) {
+        final diff = parsed.difference(DateTime.now());
+        return diff.isNegative ? Duration.zero : diff;
+      }
+    }
+    return const Duration(minutes: 15);
   }
 
   @override
@@ -54,9 +70,15 @@ class _VietQrDepositSheetState extends ConsumerState<VietQrDepositSheet> {
     super.dispose();
   }
 
-  void _startCountdown() {
+  void _startCountdown({bool resetDuration = true}) {
     _countdownTimer?.cancel();
-    _remainingTime = const Duration(minutes: 15);
+    if (resetDuration) {
+      _remainingTime = _resolveInitialRemaining(_depositInfo);
+    }
+    if (_remainingTime.inSeconds <= 0) {
+      _remainingTime = Duration.zero;
+      return;
+    }
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       if (_remainingTime.inSeconds <= 1) {
@@ -64,7 +86,9 @@ class _VietQrDepositSheetState extends ConsumerState<VietQrDepositSheet> {
         _pollingTimer?.cancel();
         setState(() => _remainingTime = Duration.zero);
       } else {
-        setState(() => _remainingTime = _remainingTime - const Duration(seconds: 1));
+        setState(
+          () => _remainingTime = _remainingTime - const Duration(seconds: 1),
+        );
       }
     });
   }
@@ -362,14 +386,17 @@ class _VietQrDepositSheetState extends ConsumerState<VietQrDepositSheet> {
                     size: 18,
                   ),
                   const SizedBox(width: 6),
-                  Text(
-                    _isExpired ? 'MÃ NẠP TIỀN ĐÃ HẾT HẠN (15 PHÚT)' : 'Hết hạn sau: $minutes:$seconds',
-                    style: TextStyle(
-                      color: _isExpired
-                          ? Colors.grey.shade800
-                          : (_remainingTime.inMinutes < 3 ? Colors.red : Colors.amber.shade900),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                  Flexible(
+                    child: Text(
+                      _isExpired ? 'MÃ NẠP TIỀN ĐÃ HẾT HẠN (15 PHÚT)' : 'Hết hạn sau: $minutes:$seconds',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: _isExpired
+                            ? Colors.grey.shade800
+                            : (_remainingTime.inMinutes < 3 ? Colors.red : Colors.amber.shade900),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ],

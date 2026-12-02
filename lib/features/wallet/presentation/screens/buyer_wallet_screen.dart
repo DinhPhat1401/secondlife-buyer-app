@@ -887,297 +887,394 @@ class _BuyerWalletScreenState extends ConsumerState<BuyerWalletScreen>
                 ),
               ),
             )
-          : RefreshIndicator(
-              onRefresh: () => ref
-                  .read(sellerWalletNotifierProvider.notifier)
-                  .loadWalletData(),
-              child: SingleChildScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (walletState.errorMessage != null)
-                      Container(
-                        margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFEF2F2),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: const Color(0xFFFECACA)),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.error_outline,
-                              color: AppColors.error,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                walletState.errorMessage!,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF991B1B),
-                                ),
-                              ),
-                            ),
-                            TextButton(
-                              onPressed: () => ref
-                                  .read(sellerWalletNotifierProvider.notifier)
-                                  .loadWalletData(),
-                              child: const Text('Thử lại'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    Padding(
-                      padding: const EdgeInsets.all(16.0),
-                      child: Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFF2C3E50), Color(0xFF1A252F)],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+          : NestedScrollView(
+              headerSliverBuilder: (context, innerBoxIsScrolled) => [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (walletState.errorMessage != null)
+                        Container(
+                          margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
                           ),
-                          borderRadius: BorderRadius.circular(20),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF2F2),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFECACA)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.error_outline,
+                                color: AppColors.error,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  walletState.errorMessage!,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF991B1B),
+                                  ),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () => ref
+                                    .read(sellerWalletNotifierProvider.notifier)
+                                    .loadWalletData(),
+                                child: const Text('Thử lại'),
+                              ),
+                            ],
+                          ),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Flexible(
-                                  child: Text(
-                                    'VÍ ĐIỆN TỬ SECONDLIFE',
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                IconButton(
-                                  constraints: const BoxConstraints(),
-                                  padding: EdgeInsets.zero,
-                                  icon: Icon(
-                                    hideBalance
-                                        ? Icons.visibility_off_outlined
-                                        : Icons.visibility_outlined,
-                                    color: Colors.white70,
-                                    size: 20,
-                                  ),
-                                  onPressed: () => ref
-                                      .read(hideWalletBalanceProvider.notifier)
-                                      .toggle(),
-                                ),
-                              ],
+                      Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFF2C3E50), Color(0xFF1A252F)],
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
                             ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'Số dư khả dụng',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              hideBalance
-                                  ? '•••••••• ₫'
-                                  : currencyFormatter.format(
-                                      wallet?.balance ?? 0,
-                                    ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 27,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            const Divider(color: Colors.white24, height: 1),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Đang chờ xử lý / phong tỏa',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        hideBalance
-                                            ? '••••••'
-                                            : currencyFormatter.format(
-                                                wallet?.pendingBalance ?? 0,
-                                              ),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      const Text(
-                                        'Tổng số dư ví',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        hideBalance
-                                            ? '••••••'
-                                            : currencyFormatter.format(
-                                                wallet?.totalBalance ?? 0,
-                                              ),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppColors.primary,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 11,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.qr_code_2_rounded,
-                                      size: 18,
-                                    ),
-                                    label: const Text(
-                                      'Nạp tiền VietQR',
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Flexible(
+                                    child: Text(
+                                      'VÍ ĐIỆN TỬ SECONDLIFE',
                                       style: TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    onPressed: () =>
-                                        showVietQrDepositSheet(context, ref),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: Colors.white,
-                                      side: const BorderSide(
                                         color: Colors.white70,
-                                      ),
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 11,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                    ),
-                                    icon: const Icon(
-                                      Icons.account_balance_wallet_outlined,
-                                      size: 18,
-                                    ),
-                                    label: const Text(
-                                      'Rút tiền về NH',
-                                      style: TextStyle(
-                                        fontSize: 12.5,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.bold,
                                       ),
                                     ),
-                                    onPressed: () async {
-                                      final ok =
-                                          await WithdrawalRequestSheet.show(
-                                            context,
-                                            wallet?.balance ?? 0.0,
-                                          );
-                                      if (ok == true && context.mounted) {
-                                        _tabController.animateTo(1);
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          const SnackBar(
-                                            content: Text(
-                                              kWithdrawalSubmittedNotice,
-                                            ),
-                                            backgroundColor: Color(0xFF059669),
-                                          ),
-                                        );
-                                      }
-                                    },
                                   ),
+                                  IconButton(
+                                    constraints: const BoxConstraints(),
+                                    padding: EdgeInsets.zero,
+                                    icon: Icon(
+                                      hideBalance
+                                          ? Icons.visibility_off_outlined
+                                          : Icons.visibility_outlined,
+                                      color: Colors.white70,
+                                      size: 20,
+                                    ),
+                                    onPressed: () => ref
+                                        .read(
+                                          hideWalletBalanceProvider.notifier,
+                                        )
+                                        .toggle(),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+                              const Text(
+                                'Số dư khả dụng',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                hideBalance
+                                    ? '•••••••• ₫'
+                                    : currencyFormatter.format(
+                                        wallet?.balance ?? 0,
+                                      ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 27,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              const Divider(color: Colors.white24, height: 1),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Đang chờ xử lý / phong tỏa',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          hideBalance
+                                              ? '••••••'
+                                              : currencyFormatter.format(
+                                                  wallet?.pendingBalance ?? 0,
+                                                ),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        const Text(
+                                          'Tổng số dư ví',
+                                          style: TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          hideBalance
+                                              ? '••••••'
+                                              : currencyFormatter.format(
+                                                  wallet?.totalBalance ?? 0,
+                                                ),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 13.5,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primary,
+                                        foregroundColor: Colors.white,
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 11,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.qr_code_2_rounded,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Nạp tiền VietQR',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      onPressed: () =>
+                                          showVietQrDepositSheet(context, ref),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: Colors.white,
+                                        side: const BorderSide(
+                                          color: Colors.white70,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 11,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                      ),
+                                      icon: const Icon(
+                                        Icons.account_balance_wallet_outlined,
+                                        size: 18,
+                                      ),
+                                      label: const Text(
+                                        'Rút tiền về NH',
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      onPressed: () async {
+                                        final ok =
+                                            await WithdrawalRequestSheet.show(
+                                              context,
+                                              wallet?.balance ?? 0.0,
+                                            );
+                                        if (ok == true && context.mounted) {
+                                          _tabController.animateTo(1);
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            const SnackBar(
+                                              content: Text(
+                                                kWithdrawalSubmittedNotice,
+                                              ),
+                                              backgroundColor: Color(
+                                                0xFF059669,
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _PinnedTabBarDelegate(
+                    TabBar(
+                      controller: _tabController,
+                      labelColor: AppColors.primary,
+                      unselectedLabelColor: AppColors.textSecondary,
+                      indicatorColor: AppColors.primary,
+                      tabs: const [
+                        Tab(text: 'Biến Động Số Dư'),
+                        Tab(text: 'Lịch Sử Rút Tiền'),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              body: TabBarView(
+                controller: _tabController,
+                children: [
+                  // Tab 1: Transactions with Type Filters & Pagination
+                  RefreshIndicator(
+                    onRefresh: () => ref
+                        .read(sellerWalletNotifierProvider.notifier)
+                        .loadWalletData(),
+                    child: Column(
+                      children: [
+                        Container(
+                          color: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                _buildTxTypeChip(
+                                  'Tất cả',
+                                  'ALL',
+                                  walletState.transactionTypeFilter,
+                                ),
+                                const SizedBox(width: 8),
+                                _buildTxTypeChip(
+                                  'Nạp tiền',
+                                  'DEPOSIT',
+                                  walletState.transactionTypeFilter,
+                                ),
+                                const SizedBox(width: 8),
+                                _buildTxTypeChip(
+                                  'Thanh toán',
+                                  'PAYMENT',
+                                  walletState.transactionTypeFilter,
+                                ),
+                                const SizedBox(width: 8),
+                                _buildTxTypeChip(
+                                  'Hoàn tiền',
+                                  'REFUND',
+                                  walletState.transactionTypeFilter,
+                                ),
+                                const SizedBox(width: 8),
+                                _buildTxTypeChip(
+                                  'Rút tiền',
+                                  'WITHDRAW',
+                                  walletState.transactionTypeFilter,
                                 ),
                               ],
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ),
-
-                    Container(
-                      color: Colors.white,
-                      child: TabBar(
-                        controller: _tabController,
-                        labelColor: AppColors.primary,
-                        unselectedLabelColor: AppColors.textSecondary,
-                        indicatorColor: AppColors.primary,
-                        tabs: const [
-                          Tab(text: 'Lịch Sử Giao Dịch'),
-                          Tab(text: 'Lịch Sử Rút Tiền'),
-                        ],
-                      ),
-                    ),
-
-                    SizedBox(
-                      height: 500,
-                      child: TabBarView(
-                        controller: _tabController,
-                        children: [
-                          // Tab 1: Transactions
-                          walletState.transactions.isEmpty
+                        const Divider(height: 1),
+                        Expanded(
+                          child: walletState.filteredTransactions.isEmpty
                               ? _buildEmpty('Chưa có phát sinh giao dịch nào')
                               : ListView.separated(
                                   padding: const EdgeInsets.all(16),
-                                  itemCount: walletState.transactions.length,
+                                  itemCount:
+                                      walletState.filteredTransactions.length +
+                                      (walletState.txHasMore ? 1 : 0),
                                   separatorBuilder: (_, _) =>
                                       const SizedBox(height: 8),
                                   itemBuilder: (context, index) {
-                                    final tx = walletState.transactions[index];
+                                    if (index >=
+                                        walletState
+                                            .filteredTransactions
+                                            .length) {
+                                      return Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                          child: walletState.isLoadingMoreTx
+                                              ? const SizedBox(
+                                                  width: 24,
+                                                  height: 24,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                        strokeWidth: 2.5,
+                                                        color:
+                                                            AppColors.primary,
+                                                      ),
+                                                )
+                                              : OutlinedButton.icon(
+                                                  onPressed: () => ref
+                                                      .read(
+                                                        sellerWalletNotifierProvider
+                                                            .notifier,
+                                                      )
+                                                      .loadMoreTransactions(),
+                                                  icon: const Icon(
+                                                    Icons.expand_more_rounded,
+                                                  ),
+                                                  label: const Text('Tải thêm'),
+                                                ),
+                                        ),
+                                      );
+                                    }
+                                    final tx =
+                                        walletState.filteredTransactions[index];
                                     final isPositive = tx.isCreditTransaction;
                                     return Container(
                                       decoration: BoxDecoration(
@@ -1246,31 +1343,86 @@ class _BuyerWalletScreenState extends ConsumerState<BuyerWalletScreen>
                                     );
                                   },
                                 ),
-
-                          // Tab 2: Withdrawals
-                          walletState.withdrawals.isEmpty
-                              ? _buildEmpty('Chưa có yêu cầu rút tiền nào')
-                              : ListView.separated(
-                                  padding: const EdgeInsets.all(16),
-                                  itemCount: walletState.withdrawals.length,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(height: 10),
-                                  itemBuilder: (context, index) {
-                                    final wd = walletState.withdrawals[index];
-                                    return _buildWithdrawalCard(
-                                      wd,
-                                      currencyFormatter,
-                                      dateFormatter,
-                                    );
-                                  },
-                                ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+
+                  // Tab 2: Withdrawals with Pagination
+                  RefreshIndicator(
+                    onRefresh: () => ref
+                        .read(sellerWalletNotifierProvider.notifier)
+                        .loadWalletData(),
+                    child: walletState.withdrawals.isEmpty
+                        ? _buildEmpty('Chưa có yêu cầu rút tiền nào')
+                        : ListView.separated(
+                            padding: const EdgeInsets.all(16),
+                            itemCount:
+                                walletState.withdrawals.length +
+                                (walletState.wdHasMore ? 1 : 0),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 10),
+                            itemBuilder: (context, index) {
+                              if (index >= walletState.withdrawals.length) {
+                                return Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    child: walletState.isLoadingMoreWd
+                                        ? const SizedBox(
+                                            width: 24,
+                                            height: 24,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2.5,
+                                              color: AppColors.primary,
+                                            ),
+                                          )
+                                        : OutlinedButton.icon(
+                                            onPressed: () => ref
+                                                .read(
+                                                  sellerWalletNotifierProvider
+                                                      .notifier,
+                                                )
+                                                .loadMoreWithdrawals(),
+                                            icon: const Icon(
+                                              Icons.expand_more_rounded,
+                                            ),
+                                            label: const Text('Tải thêm'),
+                                          ),
+                                  ),
+                                );
+                              }
+                              final wd = walletState.withdrawals[index];
+                              return _buildWithdrawalCard(
+                                wd,
+                                currencyFormatter,
+                                dateFormatter,
+                              );
+                            },
+                          ),
+                  ),
+                ],
               ),
             ),
+    );
+  }
+
+  Widget _buildTxTypeChip(String label, String value, String selected) {
+    final isSelected = selected == value;
+    return ChoiceChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      selected: isSelected,
+      selectedColor: AppColors.primary.withValues(alpha: 0.16),
+      labelStyle: TextStyle(
+        color: isSelected ? AppColors.primary : Colors.black87,
+        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+      ),
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.compact,
+      onSelected: (_) => ref
+          .read(sellerWalletNotifierProvider.notifier)
+          .setTransactionTypeFilter(value),
     );
   }
 
@@ -1567,4 +1719,29 @@ class _BuyerWalletScreenState extends ConsumerState<BuyerWalletScreen>
       ),
     );
   }
+}
+
+class _PinnedTabBarDelegate extends SliverPersistentHeaderDelegate {
+  final TabBar tabBar;
+
+  const _PinnedTabBarDelegate(this.tabBar);
+
+  @override
+  double get minExtent => tabBar.preferredSize.height;
+
+  @override
+  double get maxExtent => tabBar.preferredSize.height;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return Container(color: Colors.white, child: tabBar);
+  }
+
+  @override
+  bool shouldRebuild(covariant _PinnedTabBarDelegate oldDelegate) =>
+      tabBar != oldDelegate.tabBar;
 }

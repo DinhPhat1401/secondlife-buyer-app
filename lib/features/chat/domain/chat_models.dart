@@ -22,6 +22,15 @@ String? _parseSystemPayloadToPreview(Map parsed) {
     final formattedPrice = price != null
         ? NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0).format(price)
         : '';
+    final senderRole = (parsed['senderRole'] ?? parsed['proposedByRole'])
+        ?.toString()
+        .toLowerCase();
+    final negId = (parsed['negotiationId'] ?? parsed['id'])?.toString();
+    final isSellerOffer = senderRole == 'seller' ||
+        (negId != null &&
+            (negId.startsWith('seller-offer-') ||
+                negId.startsWith('seller-sug-'))) ||
+        type == 'COUNTER_OFFER';
 
     if (status == 'ACCEPTED') {
       return formattedPrice.isNotEmpty
@@ -37,6 +46,10 @@ String? _parseSystemPayloadToPreview(Map parsed) {
           : 'Đã từ chối đề xuất giá';
     } else if (status == 'CANCELLED' || status == 'EXPIRED') {
       return 'Đề xuất giá đã hết hiệu lực';
+    } else if (isSellerOffer) {
+      return formattedPrice.isNotEmpty
+          ? 'Người bán đề xuất giá: $formattedPrice'
+          : 'Người bán gửi đề xuất giá mới';
     } else {
       return formattedPrice.isNotEmpty
           ? 'Đề xuất giá mới: $formattedPrice'
@@ -72,6 +85,8 @@ String? _parseSystemPayloadToPreview(Map parsed) {
       return 'Đã từ chối đề xuất kiểm định $methodLabel';
     } else if (status == 'CANCELLED') {
       return 'Đề xuất kiểm định đã bị hủy';
+    } else if (status == 'WAITING_BUYER_APPROVAL') {
+      return 'Người bán đề xuất lại chia phí kiểm định';
     } else {
       return 'Đề xuất kiểm định $methodLabel • $splitLabel$formattedFee';
     }
@@ -235,10 +250,8 @@ class ChatMessageModel {
 
   double? get offerPrice {
     final payload = offerPayload;
-    if (payload != null && payload['price'] != null) {
-      return (payload['price'] as num).toDouble();
-    }
-    return null;
+    if (payload == null) return null;
+    return _parseChatDouble(payload['price']);
   }
 
   String? get offerNegotiationId {
@@ -250,6 +263,23 @@ class ChatMessageModel {
     final payload = offerPayload;
     return payload?['status']?.toString().toUpperCase();
   }
+
+  String? get offerExpiredAt =>
+      offerPayload?['expiredAt']?.toString() ??
+      offerPayload?['expiresAt']?.toString();
+
+  String? get offerSenderRole {
+    final payload = offerPayload;
+    final raw = payload?['senderRole'] ?? payload?['proposedByRole'];
+    return raw?.toString().toLowerCase();
+  }
+
+  bool get isSellerOffer =>
+      offerSenderRole == 'seller' ||
+      (offerNegotiationId != null &&
+          (offerNegotiationId!.startsWith('seller-offer-') ||
+              offerNegotiationId!.startsWith('seller-sug-'))) ||
+      systemType == 'COUNTER_OFFER';
 
   bool get isInspectionProposal {
     return systemType == 'INSPECTION_PROPOSAL';
@@ -263,6 +293,9 @@ class ChatMessageModel {
 
   String? get inspectionProposalOrderId =>
       inspectionProposalPayload?['orderId']?.toString();
+
+  String? get inspectionProposedByRole =>
+      inspectionProposalPayload?['proposedByRole']?.toString().toLowerCase();
 
   factory ChatMessageModel.fromJson(Map<String, dynamic> json) {
     return ChatMessageModel(

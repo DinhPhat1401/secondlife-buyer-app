@@ -48,6 +48,26 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
     super.dispose();
   }
 
+  void _handlePaymentCompleted() {
+    if (_isCompleted) return;
+    _isCompleted = true;
+    _pollingTimer?.cancel();
+    _countdownTimer?.cancel();
+    ref.invalidate(buyerOrdersNotifierProvider);
+    HapticFeedback.mediumImpact();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Thanh toán thành công! Số tiền đã được giữ an toàn trong Escrow SecondLife.',
+        ),
+        backgroundColor: Color(0xFF059669),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    context.go('/orders');
+  }
+
   void _syncRemainingFromPayment(OrderBankPaymentResponse payment) {
     final now = DateTime.now();
     final diff = payment.expiresAt.toLocal().difference(now);
@@ -56,9 +76,7 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
       setState(() => _remainingTime = nextRemaining);
     }
     if (payment.isPaid && !_isCompleted) {
-      _isCompleted = true;
-      _pollingTimer?.cancel();
-      _countdownTimer?.cancel();
+      _handlePaymentCompleted();
     } else if (nextRemaining == Duration.zero && !_isCompleted) {
       _countdownTimer?.cancel();
     }
@@ -121,12 +139,8 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
         }
 
         if (payment.isPaid) {
-          ref.invalidate(buyerOrdersNotifierProvider);
-          _isCompleted = true;
-          _pollingTimer?.cancel();
-          _countdownTimer?.cancel();
-          HapticFeedback.mediumImpact();
-          _showSuccessDialog();
+          _handlePaymentCompleted();
+          return;
         }
       }
     } catch (_) {}
@@ -140,74 +154,45 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.timer_off_outlined, color: Colors.red),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Hết Hạn Thanh Toán',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      builder: (_) => PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop && mounted) {
+            Navigator.of(context, rootNavigator: true).pop();
+            context.go('/orders');
+          }
+        },
+        child: AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.timer_off_outlined, color: Colors.red),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Hết Hạn Thanh Toán',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
               ),
+            ],
+          ),
+          content: const Text(
+            'Đơn hàng đã hết thời hạn thanh toán (15 phút). Vui lòng KHÔNG chuyển tiền vào mã này nữa để tránh đơn hàng bị hủy tự động.',
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () {
+                Navigator.pop(context);
+                context.go('/orders');
+              },
+              child: const Text('Về Đơn Mua', style: TextStyle(color: Colors.white)),
             ),
           ],
         ),
-        content: const Text(
-          'Đơn hàng đã hết thời hạn thanh toán (15 phút). Vui lòng KHÔNG chuyển tiền vào mã này nữa để tránh đơn hàng bị hủy tự động.',
-        ),
-        actions: [
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () {
-              Navigator.pop(context);
-              context.go('/orders');
-            },
-            child: const Text('Về Đơn Mua', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showSuccessDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.verified, color: Colors.green, size: 26),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Thanh Toán Thành Công!',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-        content: const Text(
-          'Hệ thống SePay đã ghi nhận giao dịch chuyển khoản thành công. Số tiền đã được đưa vào Escrow SecondLife để bảo vệ bạn trong suốt quá trình giao nhận hàng.',
-        ),
-        actions: [
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () {
-              Navigator.pop(context);
-              context.go('/orders');
-            },
-            child: const Text('Xem Đơn Hàng', style: TextStyle(color: Colors.white)),
-          ),
-        ],
       ),
     );
   }
@@ -421,16 +406,19 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
                         size: 22,
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        _isExpired
-                            ? 'MÃ THANH TOÁN ĐÃ HẾT HẠN (15 PHÚT)'
-                            : 'Thời gian thanh toán còn lại: $minutes:$seconds',
-                        style: TextStyle(
-                          color: _isExpired
-                              ? Colors.grey.shade800
-                              : (_remainingTime.inMinutes < 3 ? Colors.red : Colors.amber.shade900),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
+                      Flexible(
+                        child: Text(
+                          _isExpired
+                              ? 'MÃ THANH TOÁN ĐÃ HẾT HẠN (15 PHÚT)'
+                              : 'Thời gian thanh toán còn lại: $minutes:$seconds',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: _isExpired
+                                ? Colors.grey.shade800
+                                : (_remainingTime.inMinutes < 3 ? Colors.red : Colors.amber.shade900),
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ],
@@ -536,9 +524,12 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
                           children: [
                             Icon(Icons.bolt, color: Colors.green, size: 16),
                             SizedBox(width: 4),
-                            Text(
-                              'SePay đối soát & xác nhận tự động trong 3 giây',
-                              style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 11),
+                            Flexible(
+                              child: Text(
+                                'SePay đối soát & xác nhận tự động trong 3 giây',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 11),
+                              ),
                             ),
                           ],
                         ),

@@ -261,7 +261,14 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
               Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  const Text('Giá bạn đề xuất:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primary)),
+                  Text(
+                    n.isSellerProposed ? 'Người bán đề xuất:' : 'Giá bạn đề xuất:',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -335,50 +342,86 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.hourglass_top_rounded, color: Color(0xFFD97706), size: 16),
-                  SizedBox(width: 8),
+                  const Icon(Icons.hourglass_top_rounded, color: Color(0xFFD97706), size: 16),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Đang chờ người bán phản hồi đề xuất của bạn...',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF92400E)),
+                      n.isSellerProposed
+                          ? 'Người bán đã đề xuất mức giá mới, đang chờ bạn phản hồi'
+                          : 'Đang chờ người bán phản hồi đề xuất của bạn...',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF92400E)),
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.error,
-                      side: const BorderSide(color: AppColors.error),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+            if (n.isSellerProposed)
+              Row(
+                children: [
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF059669),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      icon: const Icon(Icons.check_rounded, size: 16),
+                      label: const Text('Chấp nhận', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      onPressed: () => _handleRespondSellerOffer(n, true),
                     ),
-                    onPressed: () => _handleCancel(n.id),
-                    child: const Text('Hủy đề xuất', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.primary,
-                      side: const BorderSide(color: AppColors.primary),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      padding: const EdgeInsets.symmetric(vertical: 10),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFE11D48),
+                        side: const BorderSide(color: Color(0xFFE11D48)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      label: const Text('Từ chối', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      onPressed: () => _handleRespondSellerOffer(n, false),
                     ),
-                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
-                    label: const Text('Nhắn tin', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                    onPressed: () => context.push('/chat?postId=${n.postId}'),
                   ),
-                ),
-              ],
-            ),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.error,
+                        side: const BorderSide(color: AppColors.error),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      onPressed: () => _handleCancel(n.id),
+                      child: const Text('Hủy đề xuất', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(color: AppColors.primary),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                      ),
+                      icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                      label: const Text('Nhắn tin', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                      onPressed: () => context.push('/chat?postId=${n.postId}'),
+                    ),
+                  ),
+                ],
+              ),
           ] else if (n.isAccepted && !n.isEffectivelyExpired) ...[
             const SizedBox(height: 14),
             Container(
@@ -591,6 +634,34 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
         return SlBadge.neutral('Hết hạn');
       default:
         return SlBadge.neutral(status);
+    }
+  }
+
+  Future<void> _handleRespondSellerOffer(NegotiationModel n, bool accept) async {
+    final notifier = ref.read(buyerNegotiationsNotifierProvider.notifier);
+    final success = accept
+        ? await notifier.acceptOffer(n.id)
+        : await notifier.rejectOffer(n.id);
+    if (mounted) {
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              accept
+                  ? 'Đã chấp nhận mức giá đề xuất!'
+                  : 'Đã từ chối mức giá đề xuất.',
+            ),
+            backgroundColor: accept ? AppColors.success : AppColors.textSecondary,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không thể phản hồi đề xuất giá. Vui lòng thử lại!'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
     }
   }
 

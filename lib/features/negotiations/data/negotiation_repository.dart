@@ -1,6 +1,7 @@
 ﻿import '../../auth/presentation/auth_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
 import '../domain/negotiation_model.dart';
 
 final negotiationRepositoryProvider = Provider<NegotiationRepository>((ref) {
@@ -30,7 +31,7 @@ class NegotiationRepository {
   }
 
   Future<List<NegotiationModel>> getBuyerNegotiations({int page = 0, int size = 20}) async {
-    final response = await _client.get('/api/v1/negotiations/buyer?page=$page&size=$size');
+    final response = await _client.get('${ApiEndpoints.negotiationsBuyer}?page=$page&size=$size');
     final raw = response.data;
     final data = (raw is Map && raw.containsKey('data')) ? raw['data'] : raw;
 
@@ -46,8 +47,22 @@ class NegotiationRepository {
     return list.map((item) => NegotiationModel.fromJson(item as Map<String, dynamic>)).toList();
   }
 
+  Future<NegotiationModel> acceptNegotiation(String negotiationId) async {
+    final response = await _client.put(ApiEndpoints.negotiationAccept(negotiationId));
+    final raw = response.data;
+    final data = (raw is Map && raw.containsKey('data')) ? raw['data'] : raw;
+    return NegotiationModel.fromJson(data as Map<String, dynamic>);
+  }
+
+  Future<NegotiationModel> rejectNegotiation(String negotiationId) async {
+    final response = await _client.put(ApiEndpoints.negotiationReject(negotiationId));
+    final raw = response.data;
+    final data = (raw is Map && raw.containsKey('data')) ? raw['data'] : raw;
+    return NegotiationModel.fromJson(data as Map<String, dynamic>);
+  }
+
   Future<NegotiationModel> cancelNegotiation(String negotiationId) async {
-    final response = await _client.put('/api/v1/negotiations/$negotiationId/cancel');
+    final response = await _client.put(ApiEndpoints.negotiationCancel(negotiationId));
     final raw = response.data;
     final data = (raw is Map && raw.containsKey('data')) ? raw['data'] : raw;
     return NegotiationModel.fromJson(data as Map<String, dynamic>);

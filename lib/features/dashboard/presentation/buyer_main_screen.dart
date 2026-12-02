@@ -17,6 +17,7 @@ class BuyerMainScreen extends ConsumerStatefulWidget {
   final int initialOrderTab;
   final String? initialInspectionId;
   final String? initialOrderId;
+  final bool openSecurityDialog;
 
   const BuyerMainScreen({
     super.key,
@@ -24,6 +25,7 @@ class BuyerMainScreen extends ConsumerStatefulWidget {
     this.initialOrderTab = 0,
     this.initialInspectionId,
     this.initialOrderId,
+    this.openSecurityDialog = false,
   });
 
   @override
@@ -32,17 +34,99 @@ class BuyerMainScreen extends ConsumerStatefulWidget {
 
 class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
   late int _currentIndex;
+  late bool _searchTabVisited;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    _searchTabVisited = widget.initialIndex == 1;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (ref.read(authNotifierProvider).isAuthenticated) {
+      final authState = ref.read(authNotifierProvider);
+      if (authState.isAuthenticated) {
+        if (!(authState.user?.isBuyer ?? false) && _currentIndex >= 2) {
+          GoRouter.maybeOf(context)?.go('/unauthorized');
+          return;
+        }
         ref.read(policyConsentNotifierProvider.notifier).checkPendingConsent();
       }
     });
+  }
+
+  Widget _buildUnauthorizedTabGuard({required String title}) {
+    return Scaffold(
+      backgroundColor: const Color(0xFFF9F7F5),
+      appBar: AppBar(
+        title: Text(title),
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black87,
+        elevation: 0.5,
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.lock_person_outlined,
+                  size: 42,
+                  color: Colors.orange,
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Không có quyền truy cập khu vực Người mua',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                  color: Color(0xFF1E293B),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Tài khoản nội bộ (Quản trị viên, Nhân viên, KTV) không thể sử dụng tính năng mua hàng trên ứng dụng Người mua.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  color: Colors.grey.shade600,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () async {
+                  await ref.read(authNotifierProvider.notifier).logout();
+                  if (mounted) {
+                    GoRouter.maybeOf(context)?.go('/login');
+                  }
+                },
+                icon: const Icon(Icons.logout_rounded, size: 18),
+                label: const Text(
+                  'Đăng xuất & chuyển tài khoản',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Widget _buildGuestTabPrompt({
@@ -154,19 +238,27 @@ class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
       });
     });
 
-    final isAuthenticated = ref.watch(
-      authNotifierProvider.select((s) => s.isAuthenticated),
-    );
+    final authState = ref.watch(authNotifierProvider);
+    final isAuthenticated = authState.isAuthenticated;
+    final isBuyer = authState.user?.isBuyer ?? false;
+    final canAccessBuyerTabs = isAuthenticated && isBuyer;
 
     final pages = <Widget>[
-      const HomeScreen(),
-      const SearchFilterScreen(),
-      if (isAuthenticated)
+      HomeScreen(
+        onOpenSearch: () => setState(() {
+          _searchTabVisited = true;
+          _currentIndex = 1;
+        }),
+      ),
+      _searchTabVisited ? const SearchFilterScreen() : const SizedBox.shrink(),
+      if (canAccessBuyerTabs)
         BuyerOrdersScreen(
           initialTabIndex: widget.initialOrderTab,
           initialInspectionId: widget.initialInspectionId,
           initialOrderId: widget.initialOrderId,
         )
+      else if (isAuthenticated)
+        _buildUnauthorizedTabGuard(title: 'Đơn Mua Của Tôi')
       else
         _buildGuestTabPrompt(
           icon: Icons.receipt_long_outlined,
@@ -174,8 +266,10 @@ class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
           subtitle:
               'Theo dõi đơn hàng, tiến trình kiểm định kỹ thuật và vận đơn Lalamove của bạn.',
         ),
-      if (isAuthenticated)
-        const BuyerProfileScreen()
+      if (canAccessBuyerTabs)
+        BuyerProfileScreen(openSecurityDialog: widget.openSecurityDialog)
+      else if (isAuthenticated)
+        _buildUnauthorizedTabGuard(title: 'Tài Khoản & Ví')
       else
         _buildGuestTabPrompt(
           icon: Icons.person_outline_rounded,
@@ -211,10 +305,19 @@ class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
       ],
       selectedIndex: _currentIndex,
       onDestinationSelected: (index) {
-        if (index == 2 && isAuthenticated) {
+        if (index >= 2 && isAuthenticated && !isBuyer) {
+          GoRouter.maybeOf(context)?.go('/unauthorized');
+          return;
+        }
+        if (index == 2 && canAccessBuyerTabs) {
           ref.read(buyerOrdersNotifierProvider.notifier).fetchOrders();
         }
-        setState(() => _currentIndex = index);
+        setState(() {
+          if (index == 1) {
+            _searchTabVisited = true;
+          }
+          _currentIndex = index;
+        });
       },
       backgroundColor: Colors.white,
       indicatorColor: AppColors.primary.withValues(alpha: 0.12),

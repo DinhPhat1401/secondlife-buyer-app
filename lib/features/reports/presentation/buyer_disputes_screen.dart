@@ -4,12 +4,12 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../auth/presentation/auth_providers.dart';
-import '../../orders/domain/order_models.dart';
 import '../../orders/presentation/buyer_order_providers.dart';
 import '../domain/user_report_model.dart';
 import 'report_providers.dart';
@@ -52,7 +52,10 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
   String _targetFilter = 'ALL';
   String _statusFilter = 'ALL';
   final _searchController = TextEditingController();
+  final Map<String, Future<Uint8List>> _evidenceCache = {};
   bool _initialFormShown = false;
+  bool _initialReportOpened = false;
+  String? _bookingReturnForReportId;
 
   @override
   void initState() {
@@ -146,14 +149,31 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
             ],
           ),
           data: (reports) {
+            final targetReportId = widget.initialReportId?.trim();
+            if (!_initialReportOpened &&
+                targetReportId != null &&
+                targetReportId.isNotEmpty) {
+              final matched = reports
+                  .where((r) => r.id == targetReportId)
+                  .firstOrNull;
+              if (matched != null) {
+                _initialReportOpened = true;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _showReportTimeline(matched);
+                });
+              }
+            }
+
             final query = _searchController.text.trim().toLowerCase();
-            final visible = reports
+            final filtered = reports
                 .where((report) {
                   final target = report.orderId != null ? 'ORDER' : 'LISTING';
-                  if (_targetFilter != 'ALL' && target != _targetFilter)
+                  if (_targetFilter != 'ALL' && target != _targetFilter) {
                     return false;
-                  if (_statusFilter != 'ALL' && report.status != _statusFilter)
+                  }
+                  if (_statusFilter != 'ALL' && report.status != _statusFilter) {
                     return false;
+                  }
                   if (query.isNotEmpty &&
                       !report.description.toLowerCase().contains(query) &&
                       !report.reasonCode.toLowerCase().contains(query) &&
@@ -165,7 +185,15 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
                   }
                   return true;
                 })
-                .toList(growable: false);
+                .toList();
+            if (targetReportId != null && targetReportId.isNotEmpty) {
+              filtered.sort((a, b) {
+                if (a.id == targetReportId) return -1;
+                if (b.id == targetReportId) return 1;
+                return 0;
+              });
+            }
+            final visible = filtered.toList(growable: false);
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
@@ -339,10 +367,62 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
     );
   }
 
+  Future<void> _bookReturnShipment(UserReportModel report) async {
+    final orderId = report.orderId?.trim();
+    if (orderId == null || orderId.isEmpty) return;
+    if (_bookingReturnForReportId == report.id) return;
+    setState(() => _bookingReturnForReportId = report.id);
+    try {
+      final shipment = await ref
+          .read(buyerOrdersNotifierProvider.notifier)
+          .createReturnShipment(orderId, reportId: report.id);
+      if (!mounted) return;
+      if (shipment != null) {
+        ref.invalidate(buyerReportsProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Đã tạo vận đơn hoàn hàng Lalamove thành công.'),
+            backgroundColor: Colors.green,
+          ),
+        );
+        context.push(
+          '/shipments/tracking/${shipment.shipmentId}',
+          extra: shipment,
+        );
+      } else {
+        final err =
+            ref.read(buyerOrdersNotifierProvider).errorMessage ??
+            'Không thể tạo vận đơn hoàn hàng lúc này.';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(err), backgroundColor: Colors.red),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _bookingReturnForReportId = null);
+      }
+    }
+  }
+
+  bool _canBookReturnFromReport(UserReportModel report) {
+    final hasReturnAction = report.resolutionAction == 'RETURN_AND_REFUND';
+    final hasShipment = report.returnShipmentId?.trim().isNotEmpty == true;
+    final hasOrder = report.orderId?.trim().isNotEmpty == true;
+    return hasReturnAction &&
+        !hasShipment &&
+        hasOrder &&
+        report.refundedAt == null;
+  }
+
   Widget _reportCard(UserReportModel report) {
     final isOrder = report.orderId != null;
     final resolved =
         report.status == 'CONFIRMED' || report.status == 'DISMISSED';
+    final isHighlighted =
+        widget.initialReportId != null &&
+        widget.initialReportId!.trim().isNotEmpty &&
+        report.id == widget.initialReportId!.trim();
+    final isBooking = _bookingReturnForReportId == report.id;
     final statusLabel = switch (report.status) {
       'OPEN' => 'Chờ tiếp nhận',
       'IN_REVIEW' => 'Đang thẩm định',
@@ -352,6 +432,12 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
     };
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: isHighlighted
+            ? const BorderSide(color: AppColors.primary, width: 2)
+            : BorderSide(color: Colors.grey.shade200),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
@@ -411,8 +497,55 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
                 Text(report.decisionReason!),
               if (report.resolutionAction == 'RETURN_AND_REFUND')
                 const Text('Phương án xử lý: Hoàn hàng và hoàn tiền'),
-              if (report.returnShipmentId?.isNotEmpty == true)
-                Text('Mã vận đơn hoàn trả: ${report.returnShipmentId}'),
+              if (report.returnShipmentId?.isNotEmpty == true) ...[
+                const SizedBox(height: 6),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFFEA580C),
+                    side: const BorderSide(color: Color(0xFFFDBA74)),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: () => context.push(
+                    '/shipments/tracking/${report.returnShipmentId}',
+                  ),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                  label: Text(
+                    'Theo dõi vận đơn hoàn trả #${report.returnShipmentId!.length > 8 ? report.returnShipmentId!.substring(0, 8) : report.returnShipmentId!}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ),
+              ] else if (_canBookReturnFromReport(report)) ...[
+                const SizedBox(height: 6),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF4F46E5),
+                    foregroundColor: Colors.white,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  onPressed: isBooking
+                      ? null
+                      : () => _bookReturnShipment(report),
+                  icon: isBooking
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.assignment_return_rounded, size: 16),
+                  label: Text(
+                    isBooking
+                        ? 'Đang tạo vận đơn...'
+                        : 'Tạo vận đơn hoàn hàng',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ],
               if (report.refundAmount != null)
                 Text(
                   'Số tiền hoàn: ${NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0).format(report.refundAmount)}',
@@ -654,8 +787,31 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
               if (report.resolutionAction == 'RETURN_AND_REFUND') ...[
                 const Divider(),
                 const Text('Phương án: Hoàn hàng và hoàn tiền'),
-                if (report.returnShipmentId != null)
-                  Text('Mã vận đơn: ${report.returnShipmentId}'),
+                if (report.returnShipmentId?.isNotEmpty == true) ...[
+                  const SizedBox(height: 6),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      this.context.push(
+                        '/shipments/tracking/${report.returnShipmentId}',
+                      );
+                    },
+                    icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                    label: Text(
+                      'Theo dõi vận đơn #${report.returnShipmentId!.length > 8 ? report.returnShipmentId!.substring(0, 8) : report.returnShipmentId!}',
+                    ),
+                  ),
+                ] else if (_canBookReturnFromReport(report)) ...[
+                  const SizedBox(height: 6),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _bookReturnShipment(report);
+                    },
+                    icon: const Icon(Icons.assignment_return_rounded, size: 16),
+                    label: const Text('Tạo vận đơn hoàn hàng'),
+                  ),
+                ],
                 if (report.refundAmount != null)
                   Text(
                     'Tiền hoàn: ${NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0).format(report.refundAmount)}',
@@ -714,65 +870,133 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
     );
   }
 
+  Future<Uint8List> _getEvidenceFuture(String evidenceUrl) {
+    return _evidenceCache.putIfAbsent(evidenceUrl, () {
+      final idMatch = RegExp(
+        r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
+      ).firstMatch(evidenceUrl);
+      final targetPath = idMatch != null
+          ? '/api/v1/reports/evidence/${idMatch.group(0)}'
+          : evidenceUrl;
+      return ref
+          .read(apiClientProvider)
+          .dio
+          .get<List<int>>(
+            targetPath,
+            options: Options(responseType: ResponseType.bytes),
+          )
+          .then((response) {
+            final bytes = Uint8List.fromList(response.data ?? const <int>[]);
+            if (bytes.isEmpty) {
+              throw Exception('Dữ liệu hình ảnh trống.');
+            }
+            return bytes;
+          })
+          .catchError((Object err) {
+            _evidenceCache.remove(evidenceUrl);
+            throw err;
+          });
+    });
+  }
+
   Future<void> _openEvidence(String evidenceUrl, int index) async {
-    final idMatch = RegExp(
-      r'[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}',
-    ).firstMatch(evidenceUrl);
-    if (idMatch == null) return;
-    final imageFuture = ref
-        .read(apiClientProvider)
-        .dio
-        .get<List<int>>(
-          '/api/v1/reports/evidence/${idMatch.group(0)}',
-          options: Options(responseType: ResponseType.bytes),
-        )
-        .then((response) => Uint8List.fromList(response.data ?? const <int>[]));
+    Future<Uint8List> imageFuture = _getEvidenceFuture(evidenceUrl);
     if (!mounted) return;
     await showDialog<void>(
       context: context,
-      builder: (context) => Dialog(
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: FutureBuilder<Uint8List>(
-            future: imageFuture,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                return SizedBox(
-                  width: 280,
-                  height: 180,
-                  child: Center(
-                    child: Text(
-                      'Không thể tải ảnh bằng chứng: ${snapshot.error}',
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => Dialog(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: FutureBuilder<Uint8List>(
+              future: imageFuture,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return SizedBox(
+                    width: 280,
+                    height: 200,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.broken_image_outlined,
+                          size: 42,
+                          color: Colors.grey,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Không thể tải ảnh bằng chứng.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            TextButton(
+                              onPressed: () => Navigator.of(dialogCtx).pop(),
+                              child: const Text('Đóng'),
+                            ),
+                            ElevatedButton(
+                              onPressed: () {
+                                _evidenceCache.remove(evidenceUrl);
+                                setDialogState(() {
+                                  imageFuture = _getEvidenceFuture(evidenceUrl);
+                                });
+                              },
+                              child: const Text('Thử lại'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ),
-                );
-              }
-              if (!snapshot.hasData) {
-                return const SizedBox(
-                  width: 280,
-                  height: 180,
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: IconButton(
-                      tooltip: 'Đóng',
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
+                  );
+                }
+                if (!snapshot.hasData) {
+                  return const SizedBox(
+                    width: 280,
+                    height: 180,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.of(dialogCtx).pop(),
+                        icon: const Icon(Icons.close),
+                      ),
                     ),
-                  ),
-                  Flexible(
-                    child: Image.memory(snapshot.data!, fit: BoxFit.contain),
-                  ),
-                  const SizedBox(height: 8),
-                  Text('Bằng chứng $index'),
-                ],
-              );
-            },
+                    Flexible(
+                      child: Image.memory(
+                        snapshot.data!,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.broken_image_outlined,
+                                size: 42,
+                                color: Colors.grey,
+                              ),
+                              SizedBox(height: 8),
+                              Text('Không thể hiển thị định dạng ảnh này.'),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text('Bằng chứng $index'),
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -882,9 +1106,9 @@ class _CreateReportSheetState extends ConsumerState<_CreateReportSheet> {
         .orders
         .where(
           (order) =>
-              order.status != OrderStatus.pending &&
-              order.status != OrderStatus.cancelled &&
-              order.status != OrderStatus.expired,
+              order.canOpenDispute ||
+              (widget.initialOrderId != null &&
+                  order.id == widget.initialOrderId),
         )
         .toList(growable: false);
     final reasons = _isOrder ? _orderReasons : _listingReasons;
@@ -944,7 +1168,7 @@ class _CreateReportSheetState extends ConsumerState<_CreateReportSheet> {
                 ),
               ],
               const SizedBox(height: 16),
-              if (_isOrder)
+              if (_isOrder) ...[
                 DropdownButtonFormField<String>(
                   isExpanded: true,
                   initialValue:
@@ -969,8 +1193,39 @@ class _CreateReportSheetState extends ConsumerState<_CreateReportSheet> {
                       setState(() => _selectedOrderId = value),
                   validator: (value) =>
                       value == null ? 'Vui lòng chọn đơn hàng' : null,
-                )
-              else
+                ),
+                if (orders.isEmpty) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFDE68A)),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: Color(0xFFB45309),
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'Hiện chưa có đơn hàng đủ điều kiện khiếu nại (đơn đã giao trong vòng 48 giờ và tiền Escrow chưa giải ngân).',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF92400E),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ] else
                 TextFormField(
                   controller: _postIdController,
                   decoration: const InputDecoration(

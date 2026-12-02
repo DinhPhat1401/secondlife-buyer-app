@@ -85,6 +85,30 @@ class BuyerNegotiationsNotifier extends Notifier<NegotiationsState> {
     }
   }
 
+  Future<bool> acceptOffer(String negotiationId) async {
+    try {
+      final accepted = await _repository.acceptNegotiation(negotiationId);
+      final updatedList =
+          state.negotiations.map((item) => item.id == negotiationId ? accepted : item).toList();
+      state = state.copyWith(negotiations: updatedList);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  Future<bool> rejectOffer(String negotiationId) async {
+    try {
+      final rejected = await _repository.rejectNegotiation(negotiationId);
+      final updatedList =
+          state.negotiations.map((item) => item.id == negotiationId ? rejected : item).toList();
+      state = state.copyWith(negotiations: updatedList);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
   Future<bool> cancelOffer(String negotiationId) async {
     try {
       final cancelled = await _repository.cancelNegotiation(negotiationId);

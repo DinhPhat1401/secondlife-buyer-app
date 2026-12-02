@@ -15,6 +15,13 @@ class SellerWalletState {
   final List<SavedBankAccountModel> savedBankAccounts;
   final List<BankAccountHistoryModel> bankAccountHistory;
   final String? defaultBankAccountId;
+  final String transactionTypeFilter;
+  final int txPage;
+  final bool txHasMore;
+  final bool isLoadingMoreTx;
+  final int wdPage;
+  final bool wdHasMore;
+  final bool isLoadingMoreWd;
   final bool isLoading;
   final bool isSubmittingWithdrawal;
   final String? errorMessage;
@@ -27,11 +34,25 @@ class SellerWalletState {
     this.savedBankAccounts = const [],
     this.bankAccountHistory = const [],
     this.defaultBankAccountId,
+    this.transactionTypeFilter = 'ALL',
+    this.txPage = 0,
+    this.txHasMore = false,
+    this.isLoadingMoreTx = false,
+    this.wdPage = 0,
+    this.wdHasMore = false,
+    this.isLoadingMoreWd = false,
     this.isLoading = false,
     this.isSubmittingWithdrawal = false,
     this.errorMessage,
     this.successMessage,
   });
+
+  List<WalletTransactionModel> get filteredTransactions {
+    if (transactionTypeFilter == 'ALL') return transactions;
+    return transactions
+        .where((tx) => tx.type.code == transactionTypeFilter)
+        .toList();
+  }
 
   SavedBankAccountModel? get defaultBankAccount {
     if (savedBankAccounts.isEmpty) return null;
@@ -53,6 +74,13 @@ class SellerWalletState {
     List<SavedBankAccountModel>? savedBankAccounts,
     List<BankAccountHistoryModel>? bankAccountHistory,
     String? defaultBankAccountId,
+    String? transactionTypeFilter,
+    int? txPage,
+    bool? txHasMore,
+    bool? isLoadingMoreTx,
+    int? wdPage,
+    bool? wdHasMore,
+    bool? isLoadingMoreWd,
     bool? isLoading,
     bool? isSubmittingWithdrawal,
     String? errorMessage,
@@ -65,6 +93,14 @@ class SellerWalletState {
       savedBankAccounts: savedBankAccounts ?? this.savedBankAccounts,
       bankAccountHistory: bankAccountHistory ?? this.bankAccountHistory,
       defaultBankAccountId: defaultBankAccountId ?? this.defaultBankAccountId,
+      transactionTypeFilter:
+          transactionTypeFilter ?? this.transactionTypeFilter,
+      txPage: txPage ?? this.txPage,
+      txHasMore: txHasMore ?? this.txHasMore,
+      isLoadingMoreTx: isLoadingMoreTx ?? this.isLoadingMoreTx,
+      wdPage: wdPage ?? this.wdPage,
+      wdHasMore: wdHasMore ?? this.wdHasMore,
+      isLoadingMoreWd: isLoadingMoreWd ?? this.isLoadingMoreWd,
       isLoading: isLoading ?? this.isLoading,
       isSubmittingWithdrawal:
           isSubmittingWithdrawal ?? this.isSubmittingWithdrawal,
@@ -92,11 +128,16 @@ class SellerWalletNotifier extends Notifier<SellerWalletState> {
 
   Future<void> loadWalletData() async {
     final generation = ++_readGeneration;
+    final activeType = state.transactionTypeFilter;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final wallet = await _repository.getMyWallet();
-      final txs = await _repository.getTransactions();
-      final wds = await _repository.getWithdrawals();
+      final txs = await _repository.getTransactions(
+        page: 0,
+        size: 20,
+        type: activeType == 'ALL' ? null : activeType,
+      );
+      final wds = await _repository.getWithdrawals(page: 0, size: 20);
       List<SavedBankAccountModel> banks = state.savedBankAccounts;
       List<BankAccountHistoryModel> hist = state.bankAccountHistory;
       try {
@@ -118,6 +159,12 @@ class SellerWalletNotifier extends Notifier<SellerWalletState> {
         savedBankAccounts: banks,
         bankAccountHistory: hist,
         defaultBankAccountId: nextDefault,
+        txPage: 0,
+        txHasMore: txs.length >= 20,
+        isLoadingMoreTx: false,
+        wdPage: 0,
+        wdHasMore: wds.length >= 20,
+        isLoadingMoreWd: false,
         isLoading: false,
       );
     } catch (_) {
@@ -126,6 +173,89 @@ class SellerWalletNotifier extends Notifier<SellerWalletState> {
         isLoading: false,
         errorMessage: 'Không thể tải dữ liệu ví. Vui lòng thử lại.',
       );
+    }
+  }
+
+  Future<void> setTransactionTypeFilter(String type) async {
+    if (state.transactionTypeFilter == type) return;
+    state = state.copyWith(
+      transactionTypeFilter: type,
+      txPage: 0,
+      txHasMore: false,
+      isLoadingMoreTx: false,
+    );
+    final userId = ref.read(authNotifierProvider).user?.id;
+    if (userId == null || userId.isEmpty) return;
+    try {
+      final txs = await _repository.getTransactions(
+        page: 0,
+        size: 20,
+        type: type == 'ALL' ? null : type,
+      );
+      if (!ref.mounted) return;
+      state = state.copyWith(
+        transactions: txs,
+        txPage: 0,
+        txHasMore: txs.length >= 20,
+      );
+    } catch (_) {
+      // Keep client-side filteredTransactions active if network reload fails.
+    }
+  }
+
+  Future<void> loadMoreTransactions() async {
+    if (state.isLoading || state.isLoadingMoreTx || !state.txHasMore) return;
+    final nextPage = state.txPage + 1;
+    state = state.copyWith(isLoadingMoreTx: true);
+    try {
+      final activeType = state.transactionTypeFilter;
+      final incoming = await _repository.getTransactions(
+        page: nextPage,
+        size: 20,
+        type: activeType == 'ALL' ? null : activeType,
+      );
+      if (!ref.mounted) return;
+      final existingIds = state.transactions.map((t) => t.id).toSet();
+      final merged = [
+        ...state.transactions,
+        ...incoming.where((t) => !existingIds.contains(t.id)),
+      ];
+      state = state.copyWith(
+        transactions: merged,
+        txPage: nextPage,
+        txHasMore: incoming.length >= 20,
+        isLoadingMoreTx: false,
+      );
+    } catch (_) {
+      if (!ref.mounted) return;
+      state = state.copyWith(isLoadingMoreTx: false);
+    }
+  }
+
+  Future<void> loadMoreWithdrawals() async {
+    if (state.isLoading || state.isLoadingMoreWd || !state.wdHasMore) return;
+    final nextPage = state.wdPage + 1;
+    state = state.copyWith(isLoadingMoreWd: true);
+    try {
+      final incoming = await _repository.getWithdrawals(
+        page: nextPage,
+        size: 20,
+      );
+      if (!ref.mounted) return;
+      final existingIds = state.withdrawals.map((w) => w.id).toSet();
+      final merged = [
+        ...state.withdrawals,
+        ...incoming.where((w) => !existingIds.contains(w.id)),
+      ];
+      state = state.copyWith(
+        withdrawals: merged,
+        wdPage: nextPage,
+        wdHasMore: incoming.length >= 20,
+        isLoadingMoreWd: false,
+      );
+    } catch (_) {
+      if (!ref.mounted) return;
+      state = state.copyWith(isLoadingMoreWd: false);
     }
   }
 

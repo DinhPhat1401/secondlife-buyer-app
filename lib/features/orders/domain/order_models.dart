@@ -352,13 +352,14 @@ class BuyerOrderModel {
 
   bool get isAwaitingBuyerReceipt =>
       !hasActiveDispute &&
-      (status == OrderStatus.shipping ||
-          (rawStatus.toUpperCase() == 'DELIVERED' &&
-              !isCompletedReleased &&
-              (escrowStatus == null ||
-                  escrowStatus!.toUpperCase() == 'HELD')));
+      rawStatus.toUpperCase() == 'DELIVERED' &&
+      !isCompletedReleased &&
+      (escrowStatus == null || escrowStatus!.toUpperCase() == 'HELD');
 
   bool get canConfirmDelivered => isAwaitingBuyerReceipt;
+
+  DateTime? get escrowAutoReleaseAt =>
+      shippingDeliveredAt?.toLocal().add(const Duration(hours: 48));
 
   bool get canCancel =>
       status == OrderStatus.pending ||
@@ -410,6 +411,31 @@ class BuyerOrderModel {
   bool get isExpiredOrForfeited =>
       status == OrderStatus.expired ||
       (status == OrderStatus.cancelled && finalPaymentDeadline != null && finalPaymentPaidAt == null);
+
+  /// Mirrors Web FE `canOpenOrderDispute` (`orderDispute.ts`):
+  /// Only allow opening a new dispute when DELIVERED while Escrow is still HELD/FROZEN
+  /// (within 48h of delivery), never on already COMPLETED/RELEASED orders.
+  bool get canOpenDispute {
+    if (isCompletedReleased) return false;
+    if (rawStatus.toUpperCase() != 'DELIVERED') return false;
+    final escrow = (escrowStatus ?? '').toUpperCase();
+    if (escrow.isNotEmpty && escrow != 'HELD' && escrow != 'FROZEN') {
+      return false;
+    }
+    if (shippingDeliveredAt != null) {
+      final elapsed = DateTime.now().difference(shippingDeliveredAt!);
+      if (elapsed > const Duration(hours: 48)) return false;
+    }
+    return true;
+  }
+
+  String get formattedCreatedDate {
+    final raw = (createdAt ?? '').trim();
+    if (raw.isEmpty) return '';
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return '';
+    return DateFormat('dd/MM/yyyy').format(parsed.toLocal());
+  }
 
   String get formattedTotal {
     final f = NumberFormat.currency(locale: 'vi_VN', symbol: '₫', decimalDigits: 0);
