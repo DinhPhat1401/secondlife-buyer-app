@@ -293,6 +293,10 @@ class _ShipmentTrackingScreenState
                     const SizedBox(height: 14),
                     _buildInterruptionBanner(tracking),
                   ],
+                  if (tracking.pendingDeliveryProofLabel != null) ...[
+                    const SizedBox(height: 14),
+                    _buildPendingDeliveryProofBanner(tracking),
+                  ],
                   if (tracking.canShowDriver && tracking.hasDriverDetails) ...[
                     const SizedBox(height: 14),
                     _buildDriverCard(tracking),
@@ -342,6 +346,65 @@ class _ShipmentTrackingScreenState
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildPendingDeliveryProofBanner(ShipmentTrackingModel t) {
+    final label = t.pendingDeliveryProofLabel;
+    if (label == null) return const SizedBox.shrink();
+    final podTime = formatShipmentTimestamp(t.proofOfDeliveryAt);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFFBEB),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFDE68A)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: const BoxDecoration(
+              color: Color(0xFFFEF3C7),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.verified_outlined,
+              color: Color(0xFFB45309),
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF92400E),
+                  ),
+                ),
+                if (podTime.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Thời điểm ghi nhận: $podTime',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: Color(0xFFB45309),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -605,16 +668,19 @@ class _ShipmentTrackingScreenState
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    t.actualFee != null
-                        ? 'Cước vận chuyển thực tế'
-                        : 'Cước vận chuyển Lalamove',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF64748B),
-                      fontWeight: FontWeight.w500,
+                  Expanded(
+                    child: Text(
+                      t.actualFee != null
+                          ? 'Cước vận chuyển thực tế'
+                          : 'Cước vận chuyển Lalamove',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     _currencyFormat.format(displayFee),
                     style: const TextStyle(
@@ -1295,13 +1361,15 @@ class _ShipmentTrackingScreenState
                 color: Color(0xFFEA580C),
               ),
               SizedBox(width: 6),
-              Text(
-                'TIẾN TRÌNH VẬN CHUYỂN LALAMOVE',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.4,
-                  color: Color(0xFF64748B),
+              Expanded(
+                child: Text(
+                  'TIẾN TRÌNH VẬN CHUYỂN LALAMOVE',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
               ),
             ],
@@ -1333,7 +1401,7 @@ class _ShipmentTrackingScreenState
                   currentStep > step || (isCurrent && completeCurrent);
 
               return SizedBox(
-                width: 68,
+                width: 62,
                 child: Column(
                   children: [
                     Container(
@@ -1423,13 +1491,15 @@ class _ShipmentTrackingScreenState
                 color: Color(0xFFEA580C),
               ),
               SizedBox(width: 6),
-              Text(
-                'ĐIỂM LẤY & GIAO HÀNG',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.4,
-                  color: Color(0xFF64748B),
+              Expanded(
+                child: Text(
+                  'ĐIỂM LẤY & GIAO HÀNG',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
               ),
             ],
@@ -1605,6 +1675,8 @@ class _ShipmentTrackingScreenState
               const Expanded(
                 child: Text(
                   'LỊCH SỬ SỰ KIỆN LALAMOVE',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w800,
@@ -1613,12 +1685,18 @@ class _ShipmentTrackingScreenState
                   ),
                 ),
               ),
-              Text(
-                summaryText,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF64748B),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  summaryText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF64748B),
+                  ),
                 ),
               ),
             ],

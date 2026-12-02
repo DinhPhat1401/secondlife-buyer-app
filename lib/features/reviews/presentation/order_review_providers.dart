@@ -26,6 +26,13 @@ final sellerReviewsProvider = FutureProvider.autoDispose
           .getSellerReviews(sellerId);
     });
 
+final sellerReviewsPageProvider = FutureProvider.autoDispose
+    .family<OrderReviewPageModel, String>((ref, sellerId) {
+      return ref
+          .watch(orderReviewRepositoryProvider)
+          .getSellerReviewsPage(sellerId, page: 0, size: 20);
+    });
+
 final postReviewsProvider = FutureProvider.autoDispose
     .family<List<OrderReviewModel>, String>((ref, postId) {
       return ref.watch(orderReviewRepositoryProvider).getPostReviews(postId);

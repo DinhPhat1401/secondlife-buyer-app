@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/network/error_handler.dart';
+import '../../../../core/utils/display_formatters.dart';
 import '../../../marketplace/presentation/marketplace_providers.dart';
 import '../../../wallet/presentation/widgets/vietqr_deposit_sheet.dart';
 import '../../../wallet/presentation/wallet_providers.dart';
@@ -182,14 +183,17 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             size: 20,
                           ),
                           const SizedBox(width: 8),
-                          const Text(
-                            'Địa chỉ nhận hàng',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
+                          const Expanded(
+                            child: Text(
+                              'Địa chỉ nhận hàng',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
                             ),
                           ),
-                          const Spacer(),
                           TextButton(
                             onPressed: () =>
                                 _openDeliveryAddressPicker(context, address),
@@ -484,7 +488,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Hỗ trợ 2 gói: KTV kiểm định tận nhà hoặc Vận chuyển kiểm định tại Hub',
+                                    'Hỗ trợ 2 gói: Kỹ thuật viên kiểm định tận nhà hoặc Vận chuyển kiểm định tại trung tâm kiểm định',
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: Colors.grey.shade600,
@@ -664,7 +668,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                       runSpacing: 4,
                                                       children: [
                                                         const Text(
-                                                          'KTV Đến Tận Nhà Người Bán',
+                                                          'Kỹ Thuật Viên Đến Tận Nhà Người Bán',
                                                           style: TextStyle(
                                                             fontWeight:
                                                                 FontWeight.bold,
@@ -754,9 +758,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                       ? (homeInspectionQuoteAsync
                                                                     ?.hasError ==
                                                                 true
-                                                            ? 'Chưa có báo giá kiểm định tại nhà. Bạn có thể chọn gói tại Hub.'
+                                                            ? 'Chưa có báo giá kiểm định tại nhà. Bạn có thể chọn gói tại trung tâm kiểm định.'
                                                             : 'Đang tính khoảng cách và phí kiểm định tại nhà…')
-                                                      : 'Khoảng cách: ${homeInspectionQuote.travelDistanceKm.toStringAsFixed(1)} km | Cước KTV 2 chiều: ${currencyFormatter.format(homeInspectionQuote.travelFeeRoundTrip)} | Phí KĐ: ${currencyFormatter.format(homeInspectionQuote.baseInspectionFee)}',
+                                                      : 'Khoảng cách: ${homeInspectionQuote.travelDistanceKm.toStringAsFixed(1)} km | Cước kỹ thuật viên 2 chiều: ${currencyFormatter.format(homeInspectionQuote.travelFeeRoundTrip)} | Phí KĐ: ${currencyFormatter.format(homeInspectionQuote.baseInspectionFee)}',
                                                   style: const TextStyle(
                                                     fontSize: 10,
                                                     color: Color(0xFF374151),
@@ -832,7 +836,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                       runSpacing: 4,
                                                       children: [
                                                         const Text(
-                                                          'Vận Chuyển Kiểm Định Tại Hub',
+                                                          'Vận Chuyển Kiểm Định Tại Trung Tâm Kiểm Định',
                                                           style: TextStyle(
                                                             fontWeight:
                                                                 FontWeight.bold,
@@ -894,7 +898,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                               ),
                                               const SizedBox(height: 4),
                                               Text(
-                                                'Shipper lấy hàng từ Người bán chuyển về Trung tâm SecondLife Hub để soi kính hiển vi, test buồng nhiệt, pin & bo mạch chuyên sâu.',
+                                                'Shipper lấy hàng từ Người bán chuyển về Trung tâm kiểm định SecondLife để soi kính hiển vi, test buồng nhiệt, pin & bo mạch chuyên sâu.',
                                                 style: TextStyle(
                                                   fontSize: 11,
                                                   color: Colors.grey.shade700,
@@ -962,7 +966,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                                 .start,
                                                         children: [
                                                           const Text(
-                                                            'Chọn Hub SecondLife tiếp nhận:',
+                                                            'Chọn Trung tâm kiểm định SecondLife tiếp nhận:',
                                                             style: TextStyle(
                                                               fontSize: 11,
                                                               fontWeight:
@@ -1055,15 +1059,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                           MainAxisAlignment
                                                               .spaceBetween,
                                                       children: [
-                                                        const Text(
-                                                          '• Phí dịch vụ kiểm định:',
-                                                          style: TextStyle(
-                                                            fontSize: 10.5,
-                                                            color: Color(
-                                                              0xFF374151,
+                                                        const Expanded(
+                                                          child: Text(
+                                                            '• Phí dịch vụ kiểm định:',
+                                                            style: TextStyle(
+                                                              fontSize: 10.5,
+                                                              color: Color(
+                                                                0xFF374151,
+                                                              ),
                                                             ),
                                                           ),
                                                         ),
+                                                        const SizedBox(width: 8),
                                                         Text(
                                                           centerInspectionQuote ==
                                                                   null
@@ -1088,15 +1095,18 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                                           MainAxisAlignment
                                                               .spaceBetween,
                                                       children: [
-                                                        const Text(
-                                                          '• Cước Lalamove giao Hub:',
-                                                          style: TextStyle(
-                                                            fontSize: 10.5,
-                                                            color: Color(
-                                                              0xFF374151,
+                                                        const Expanded(
+                                                          child: Text(
+                                                            '• Cước Lalamove giao trung tâm kiểm định:',
+                                                            style: TextStyle(
+                                                              fontSize: 10.5,
+                                                              color: Color(
+                                                                0xFF374151,
+                                                              ),
                                                             ),
                                                           ),
                                                         ),
+                                                        const SizedBox(width: 8),
                                                         Text(
                                                           centerInspectionQuote ==
                                                                   null
@@ -1256,7 +1266,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                           bottom: 4,
                                         ),
                                         child: Text(
-                                          'Quá trình mở máy được KTV ghi hình cận cảnh từ lúc bóc tem đến khi dán tem niêm phong mới.',
+                                          'Quá trình mở máy được kỹ thuật viên ghi hình cận cảnh từ lúc bóc tem đến khi dán tem niêm phong mới.',
                                           style: TextStyle(
                                             fontSize: 11,
                                             color: Colors.amber.shade900,
@@ -1273,10 +1283,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                                   controller: _inspectionNoteCtrl,
                                   decoration: InputDecoration(
                                     labelText:
-                                        'Ghi chú cho KTV kiểm định (tùy chọn)',
+                                        'Ghi chú cho kỹ thuật viên kiểm định (tùy chọn)',
                                     labelStyle: const TextStyle(fontSize: 12),
                                     hintText:
-                                        'VD: Nhờ KTV soi kỹ màn hình có ám ố không...',
+                                        'VD: Nhờ kỹ thuật viên soi kỹ màn hình có ám ố không...',
                                     hintStyle: TextStyle(
                                       fontSize: 11,
                                       color: Colors.grey.shade400,
@@ -1529,10 +1539,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Tiền sản phẩm',
-                    style: TextStyle(fontSize: 13, color: Colors.black87),
+                  const Expanded(
+                    child: Text(
+                      'Tiền sản phẩm',
+                      style: TextStyle(fontSize: 13, color: Colors.black87),
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     currencyFormatter.format(quote.productPrice),
                     style: const TextStyle(fontSize: 13),
@@ -1552,7 +1565,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                         ),
                         Flexible(
                           child: Text(
-                            '(${quote.provider ?? 'Lalamove'})',
+                            '(${formatCarrierLabel(quote.provider)})',
                             style: const TextStyle(
                               fontSize: 11,
                               color: Colors.grey,
@@ -1563,6 +1576,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     currencyFormatter.format(quote.shippingFee),
                     style: const TextStyle(fontSize: 13),
@@ -1600,12 +1614,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               color: Color(0xFF475569),
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              'Loại xe: ${_formatServiceType(quote.serviceType!)}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFF334155),
-                                fontWeight: FontWeight.w500,
+                            Flexible(
+                              child: Text(
+                                'Loại xe: ${formatVehicleTypeLabel(quote.serviceType)}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF334155),
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ],
@@ -1620,11 +1636,13 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               color: Color(0xFF475569),
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              'Dự kiến giao: ${DateFormat('HH:mm dd/MM').format(quote.expectedDeliveryTime!.toLocal())}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFF334155),
+                            Flexible(
+                              child: Text(
+                                'Dự kiến giao: ${DateFormat('HH:mm dd/MM').format(quote.expectedDeliveryTime!.toLocal())}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF334155),
+                                ),
                               ),
                             ),
                           ],
@@ -1639,12 +1657,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                               color: Color(0xFFB45309),
                             ),
                             const SizedBox(width: 4),
-                            Text(
-                              'Hiệu lực báo giá đến ${DateFormat('HH:mm').format(quote.expiresAt!.toLocal())}',
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: Color(0xFFB45309),
-                                fontWeight: FontWeight.w500,
+                            Flexible(
+                              child: Text(
+                                'Hiệu lực báo giá đến ${DateFormat('HH:mm').format(quote.expiresAt!.toLocal())}',
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFFB45309),
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
                             ),
                           ],
@@ -1890,8 +1910,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     _selectedPaymentMethod == 'BANK_TRANSFER'
                         ? 'Tiếp Tục Quét VietQR (${currencyFormatter.format(total)})'
                         : 'Xác Nhận Đặt Hàng (${currencyFormatter.format(total)})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 16,
+                      fontSize: 15,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -1936,12 +1958,14 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                     size: 18,
                   ),
                   SizedBox(width: 6),
-                  Text(
-                    'Quy Trình Kiểm Định & Ký Quỹ',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      color: Color(0xFF0F766E),
+                  Expanded(
+                    child: Text(
+                      'Quy Trình Kiểm Định & Ký Quỹ',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                        color: Color(0xFF0F766E),
+                      ),
                     ),
                   ),
                 ],
@@ -1955,8 +1979,8 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
               _buildStepItem(
                 '2',
                 _inspectionOrderType == InspectionOrderType.atCenter
-                    ? 'Sau khi hai bên thống nhất và ký quỹ, shipper chuyển hàng đến Hub SecondLife để kiểm định.'
-                    : 'Sau khi hai bên thống nhất và ký quỹ, KTV đến kiểm định, quay video bằng chứng và dán tem niêm phong.',
+                    ? 'Sau khi hai bên thống nhất và ký quỹ, shipper chuyển hàng đến Trung tâm kiểm định SecondLife để kiểm định.'
+                    : 'Sau khi hai bên thống nhất và ký quỹ, kỹ thuật viên đến kiểm định, quay video bằng chứng và dán tem niêm phong.',
               ),
               const SizedBox(height: 4),
               _buildStepItem(
@@ -2566,28 +2590,6 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     return isInspection
         ? 'Chưa thể tải báo giá kiểm định. Vui lòng kiểm tra kết nối và thử lại.'
         : 'Chưa thể tải báo giá vận chuyển. Vui lòng kiểm tra kết nối và thử lại.';
-  }
-
-  String _formatServiceType(String raw) {
-    final code = raw.trim().toUpperCase();
-    switch (code) {
-      case 'MOTORCYCLE':
-        return 'Xe máy';
-      case 'VAN':
-      case 'VAN500':
-        return 'Xe van 500kg';
-      case 'VAN1000':
-        return 'Xe van 1 tấn';
-      case 'TRUCK550':
-      case 'TRUCK500':
-        return 'Xe tải 500kg';
-      case 'TRUCK1000':
-        return 'Xe tải 1 tấn';
-      case 'TRUCK2000':
-        return 'Xe tải 2 tấn';
-      default:
-        return raw.trim();
-    }
   }
 
   Widget _buildQuoteErrorBox({

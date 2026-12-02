@@ -87,7 +87,7 @@ class OrderReviewRepository {
     }
   }
 
-  Future<List<OrderReviewModel>> getSellerReviews(
+  Future<OrderReviewPageModel> getSellerReviewsPage(
     String sellerId, {
     int page = 0,
     int size = 20,
@@ -98,17 +98,60 @@ class OrderReviewRepository {
         queryParameters: {'page': page, 'size': size},
       );
       final data = _unwrap(response.data);
-      final rawList = data is Map<String, dynamic>
-          ? (data['items'] ?? data['content'] ?? const <dynamic>[])
-          : (data is List ? data : const <dynamic>[]);
-      if (rawList is! List) return const [];
-      return rawList
-          .whereType<Map<String, dynamic>>()
-          .map(OrderReviewModel.fromJson)
-          .toList(growable: false);
+      if (data is Map<String, dynamic>) {
+        final rawList = data['items'] ?? data['content'] ?? const <dynamic>[];
+        final items = rawList is List
+            ? rawList
+                  .whereType<Map<String, dynamic>>()
+                  .map(OrderReviewModel.fromJson)
+                  .toList(growable: false)
+            : const <OrderReviewModel>[];
+        final currentPage =
+            (data['page'] as num?)?.toInt() ??
+            (data['number'] as num?)?.toInt() ??
+            page;
+        final pageSize = (data['size'] as num?)?.toInt() ?? size;
+        final totalElements =
+            (data['totalElements'] as num?)?.toInt() ?? items.length;
+        final totalPages =
+            (data['totalPages'] as num?)?.toInt() ??
+            (pageSize > 0
+                ? (totalElements / pageSize).ceil()
+                : (items.isEmpty ? 0 : 1));
+        return OrderReviewPageModel(
+          items: items,
+          page: currentPage,
+          size: pageSize,
+          totalElements: totalElements,
+          totalPages: totalPages,
+        );
+      }
+      if (data is List) {
+        final items = data
+            .whereType<Map<String, dynamic>>()
+            .map(OrderReviewModel.fromJson)
+            .toList(growable: false);
+        return OrderReviewPageModel(
+          items: items,
+          page: page,
+          size: size,
+          totalElements: items.length,
+          totalPages: items.length >= size ? page + 2 : page + 1,
+        );
+      }
+      return OrderReviewPageModel(page: page, size: size);
     } catch (_) {
-      return const [];
+      return OrderReviewPageModel(page: page, size: size);
     }
+  }
+
+  Future<List<OrderReviewModel>> getSellerReviews(
+    String sellerId, {
+    int page = 0,
+    int size = 20,
+  }) async {
+    final result = await getSellerReviewsPage(sellerId, page: page, size: size);
+    return result.items;
   }
 
   Future<SellerReviewSummaryModel?> getSellerSummary(String sellerId) async {

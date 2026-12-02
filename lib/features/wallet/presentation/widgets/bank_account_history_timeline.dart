@@ -61,13 +61,12 @@ _BankHistoryActionMeta _getBankHistoryActionMeta(String action) {
         badgeText: Color(0xFF334155),
       );
     default:
-      final trimmed = action.trim();
-      return _BankHistoryActionMeta(
-        label: trimmed.isNotEmpty ? trimmed : 'Cập nhật tài khoản',
-        dotColor: const Color(0xFF94A3B8),
-        badgeBg: const Color(0xFFF1F5F9),
-        badgeBorder: const Color(0xFFE2E8F0),
-        badgeText: const Color(0xFF334155),
+      return const _BankHistoryActionMeta(
+        label: 'Cập nhật tài khoản',
+        dotColor: Color(0xFF94A3B8),
+        badgeBg: Color(0xFFF1F5F9),
+        badgeBorder: Color(0xFFE2E8F0),
+        badgeText: Color(0xFF334155),
       );
   }
 }

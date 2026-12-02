@@ -307,7 +307,10 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                                 const SizedBox(height: 4),
-                                Row(
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     if (_sealResult!.conditionScore > 0) ...[
                                       Container(
@@ -323,7 +326,6 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
                                           style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary),
                                         ),
                                       ),
-                                      const SizedBox(width: 6),
                                       Text(
                                         '${_sealResult!.conditionScore}/100 điểm',
                                         style: TextStyle(fontSize: 11, color: Colors.grey.shade700, fontWeight: FontWeight.w600),
@@ -344,10 +346,10 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
                     if (_sealResult!.orderCode != null)
                       _buildInfoRow('Mã đơn:', _sealResult!.orderCode!),
                     _buildInfoRow('Trung tâm:', _sealResult!.centerName.isNotEmpty ? _sealResult!.centerName : 'Chưa cập nhật trung tâm'),
-                    _buildInfoRow('Kỹ thuật viên:', _sealResult!.inspectorName.isNotEmpty ? _sealResult!.inspectorName : 'Chưa cập nhật KTV'),
+                    _buildInfoRow('Kỹ thuật viên:', _sealResult!.inspectorName.isNotEmpty ? _sealResult!.inspectorName : 'Chưa cập nhật kỹ thuật viên'),
                     _buildInfoRow('Thời gian dán:', dateFormatter.format(_sealResult!.inspectionDate)),
                     if (_sealResult!.notes != null)
-                      _buildInfoRow('Ghi chú KTV:', _sealResult!.notes!),
+                      _buildInfoRow('Ghi chú kỹ thuật viên:', _sealResult!.notes!),
 
                     // Lịch sử trạm quét GPS
                     if (_sealResult!.scanLogs.isNotEmpty) ...[
@@ -391,9 +393,11 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
                                   children: [
                                     const Icon(Icons.location_on, size: 12, color: AppColors.primary),
                                     const SizedBox(width: 4),
-                                    Text(
-                                      'Vị trí GPS: ${log.latitude!.toStringAsFixed(4)}, ${log.longitude!.toStringAsFixed(4)}',
-                                      style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w500),
+                                    Expanded(
+                                      child: Text(
+                                        'Vị trí GPS: ${log.latitude!.toStringAsFixed(4)}, ${log.longitude!.toStringAsFixed(4)}',
+                                        style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w500),
+                                      ),
                                     ),
                                   ],
                                 ),

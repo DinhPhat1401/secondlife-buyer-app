@@ -93,7 +93,7 @@ class _BuyerMainScreenState extends ConsumerState<BuyerMainScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Tài khoản nội bộ (Quản trị viên, Nhân viên, KTV) không thể sử dụng tính năng mua hàng trên ứng dụng Người mua.',
+                'Tài khoản nội bộ (Quản trị viên, Nhân viên, Kỹ thuật viên) không thể sử dụng tính năng mua hàng trên ứng dụng Người mua.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 13,

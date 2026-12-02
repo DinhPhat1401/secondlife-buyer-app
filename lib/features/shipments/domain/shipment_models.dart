@@ -1,4 +1,5 @@
 import 'package:intl/intl.dart';
+import '../../../core/utils/display_formatters.dart';
 
 class ShipmentTimelineEvent {
   final String timestamp;
@@ -32,7 +33,11 @@ class ShipmentTimelineEvent {
     final code = rawStatus.isNotEmpty ? rawStatus : title;
     final mapped = mapShipmentStatusTitle(code);
     if (mapped != null) return mapped;
-    return title.trim().isEmpty ? 'Cập nhật hành trình' : title.trim();
+    final trimmed = title.trim();
+    if (trimmed.isEmpty || looksLikeRawEnumCode(trimmed)) {
+      return 'Cập nhật hành trình';
+    }
+    return trimmed;
   }
 
   String? get localizedSubtitle {
@@ -224,7 +229,7 @@ String formatEscrowStatusLabel(String? raw) {
     case 'AWAITING_PAYMENT':
       return 'Chờ thanh toán ký quỹ';
     default:
-      return (raw ?? '').trim().isEmpty ? 'Đang cập nhật' : raw!.trim();
+      return 'Đang cập nhật';
   }
 }
 
@@ -483,9 +488,9 @@ class ShipmentTrackingModel {
   String get legLabel {
     switch (leg?.toUpperCase()) {
       case 'SELLER_TO_CENTER':
-        return 'Chặng 1: Người bán → Lab Hub';
+        return 'Chặng 1: Người bán → Trung tâm kiểm định';
       case 'CENTER_TO_BUYER':
-        return 'Chặng 2: Lab Hub → Người mua';
+        return 'Chặng 2: Trung tâm kiểm định → Người mua';
       case 'CENTER_TO_SELLER':
         return 'Chặng 2: Hoàn trả → Người bán';
       case 'BUYER_TO_SELLER':
@@ -520,6 +525,19 @@ class ShipmentTrackingModel {
   }
 
   bool get isTerminal => isDelivered || isCancelledOrInterrupted;
+
+  /// Mirrors Web FE `getPendingLalamoveDeliveryProof()`.
+  String? get pendingDeliveryProofLabel {
+    if (isTerminal) return null;
+    final pod = proofOfDeliveryStatus?.trim().toUpperCase();
+    if (pod == 'SIGNED') {
+      return 'Đã ký nhận · Chờ Lalamove chốt vận đơn';
+    }
+    if (pod == 'DELIVERED') {
+      return 'Đã có bằng chứng giao · Chờ Lalamove chốt vận đơn';
+    }
+    return null;
+  }
 
   String get effectiveProviderStatus {
     if (interruptionCode != null) return interruptionCode!;
@@ -584,8 +602,11 @@ class ShipmentTrackingModel {
       case 'CREATING':
         return 'Lalamove: Đang tìm tài xế';
       default:
+        final desc = statusDescription.trim();
         return mapShipmentStatusTitle(effectiveProviderStatus) ??
-            (statusDescription.isNotEmpty ? statusDescription : 'Đang vận chuyển');
+            (desc.isNotEmpty && !looksLikeRawEnumCode(desc)
+                ? desc
+                : 'Đang vận chuyển');
     }
   }
 

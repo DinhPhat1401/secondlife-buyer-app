@@ -456,7 +456,7 @@ class _BuyerProfileScreenState extends ConsumerState<BuyerProfileScreen> {
                     const Divider(height: 1, indent: 56),
                     _buildMenuItem(
                       icon: Icons.qr_code_scanner_rounded,
-                      title: 'Tra cứu tem niêm phong KTV',
+                      title: 'Tra cứu tem niêm phong kỹ thuật viên',
                       subtitle: 'Xác minh độ nguyên vẹn máy kiểm định',
                       onTap: () {
                         showModalBottomSheet(

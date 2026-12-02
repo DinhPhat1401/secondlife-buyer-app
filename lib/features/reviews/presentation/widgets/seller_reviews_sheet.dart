@@ -31,7 +31,7 @@ void showSellerReviewsSheet(
   );
 }
 
-class _SellerReviewsSheetContent extends ConsumerWidget {
+class _SellerReviewsSheetContent extends ConsumerStatefulWidget {
   final String sellerId;
   final String sellerName;
   final ScrollController scrollController;
@@ -43,9 +43,63 @@ class _SellerReviewsSheetContent extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summaryAsync = ref.watch(sellerReviewSummaryProvider(sellerId));
-    final reviewsAsync = ref.watch(sellerReviewsProvider(sellerId));
+  ConsumerState<_SellerReviewsSheetContent> createState() =>
+      _SellerReviewsSheetContentState();
+}
+
+class _SellerReviewsSheetContentState
+    extends ConsumerState<_SellerReviewsSheetContent> {
+  static const int _pageSize = 20;
+
+  final List<OrderReviewModel> _extraReviews = [];
+  int _loadedPage = 0;
+  bool? _hasMoreOverride;
+  bool _isLoadingMore = false;
+
+  Future<void> _loadMoreReviews(List<OrderReviewModel> currentItems) async {
+    if (_isLoadingMore) return;
+    setState(() => _isLoadingMore = true);
+    try {
+      final nextPage = _loadedPage + 1;
+      final pageResult = await ref
+          .read(orderReviewRepositoryProvider)
+          .getSellerReviewsPage(
+            widget.sellerId,
+            page: nextPage,
+            size: _pageSize,
+          );
+      if (!mounted) return;
+      final existingIds = currentItems.map((r) => r.id).toSet();
+      final freshItems = pageResult.items
+          .where((r) => r.id.isEmpty || !existingIds.contains(r.id))
+          .toList(growable: false);
+      setState(() {
+        _extraReviews.addAll(freshItems);
+        _loadedPage = pageResult.page;
+        _hasMoreOverride = pageResult.hasMore && pageResult.items.isNotEmpty;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không thể tải thêm đánh giá. Vui lòng thử lại.'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingMore = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summaryAsync = ref.watch(sellerReviewSummaryProvider(widget.sellerId));
+    final firstPageAsync = ref.watch(
+      sellerReviewsPageProvider(widget.sellerId),
+    );
 
     return Column(
       children: [
@@ -66,7 +120,7 @@ class _SellerReviewsSheetContent extends ConsumerWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Đánh giá về $sellerName',
+                  'Đánh giá về ${widget.sellerName}',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -85,7 +139,7 @@ class _SellerReviewsSheetContent extends ConsumerWidget {
         const Divider(height: 1),
         Expanded(
           child: ListView(
-            controller: scrollController,
+            controller: widget.scrollController,
             padding: const EdgeInsets.all(16),
             children: [
               summaryAsync.when(
@@ -99,7 +153,7 @@ class _SellerReviewsSheetContent extends ConsumerWidget {
                 error: (_, _) => const SizedBox.shrink(),
               ),
               const SizedBox(height: 14),
-              reviewsAsync.when(
+              firstPageAsync.when(
                 loading: () => const Center(
                   child: Padding(
                     padding: EdgeInsets.all(24),
@@ -112,8 +166,13 @@ class _SellerReviewsSheetContent extends ConsumerWidget {
                     child: Text('Không thể tải danh sách đánh giá.'),
                   ),
                 ),
-                data: (reviews) {
-                  if (reviews.isEmpty) {
+                data: (firstPage) {
+                  final allReviews = [
+                    ...firstPage.items,
+                    ..._extraReviews,
+                  ];
+                  final hasMore = _hasMoreOverride ?? firstPage.hasMore;
+                  if (allReviews.isEmpty) {
                     return const Padding(
                       padding: EdgeInsets.symmetric(vertical: 32),
                       child: Center(
@@ -125,7 +184,50 @@ class _SellerReviewsSheetContent extends ConsumerWidget {
                     );
                   }
                   return Column(
-                    children: reviews.map(_buildReviewCard).toList(),
+                    children: [
+                      ...allReviews.map(_buildReviewCard),
+                      if (hasMore)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, bottom: 12),
+                          child: OutlinedButton.icon(
+                            onPressed: _isLoadingMore
+                                ? null
+                                : () => _loadMoreReviews(allReviews),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.primary,
+                              side: BorderSide(
+                                color: AppColors.primary.withValues(alpha: 0.4),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 10,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            icon: _isLoadingMore
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: AppColors.primary,
+                                    ),
+                                  )
+                                : const Icon(Icons.expand_more_rounded, size: 18),
+                            label: Text(
+                              _isLoadingMore
+                                  ? 'Đang tải thêm...'
+                                  : 'Xem thêm đánh giá',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   );
                 },
               ),

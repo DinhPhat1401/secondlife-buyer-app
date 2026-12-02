@@ -158,7 +158,7 @@ class _InspectionReturnFeeCardState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      'Đối Soát & Công Nợ Cước Hoàn Từ Hub',
+                      'Đối Soát & Công Nợ Cước Hoàn Từ Trung Tâm Kiểm Định',
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w800,

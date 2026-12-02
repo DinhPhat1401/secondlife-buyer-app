@@ -242,61 +242,69 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
           // Price Comparison Row
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (n.originalPrice != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Giá niêm yết:', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-                    Text(
-                      _currencyFormatter.format(n.originalPrice),
-                      style: const TextStyle(
-                        fontSize: 14,
-                        decoration: TextDecoration.lineThrough,
-                        color: AppColors.textMuted,
+              if (n.originalPrice != null) ...[
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Giá niêm yết:', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                      Text(
+                        _currencyFormatter.format(n.originalPrice),
+                        style: const TextStyle(
+                          fontSize: 14,
+                          decoration: TextDecoration.lineThrough,
+                          color: AppColors.textMuted,
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      n.isSellerProposed ? 'Người bán đề xuất:' : 'Giá bạn đề xuất:',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    Wrap(
+                      alignment: WrapAlignment.end,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        Text(
+                          _currencyFormatter.format(n.offeredPrice),
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                        if (n.discountPercentage != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.errorLight,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              '-${n.discountPercentage!.toStringAsFixed(0)}%',
+                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.error),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    n.isSellerProposed ? 'Người bán đề xuất:' : 'Giá bạn đề xuất:',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        _currencyFormatter.format(n.offeredPrice),
-                        style: const TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                      if (n.discountPercentage != null) ...[
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.errorLight,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(
-                            '-${n.discountPercentage!.toStringAsFixed(0)}%',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.error),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ],
               ),
             ],
           ),
@@ -314,18 +322,20 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
                       : AppColors.textMuted,
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  n.isEffectivelyExpired
-                      ? 'Đã hết hạn lúc: ${DateFormat('dd/MM/yyyy HH:mm').format(n.expiredAtLocal!)}'
-                      : 'Hiệu lực đến: ${DateFormat('dd/MM/yyyy HH:mm').format(n.expiredAtLocal!)}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: n.isEffectivelyExpired
-                        ? AppColors.error
-                        : AppColors.textSecondary,
-                    fontWeight: n.isEffectivelyExpired
-                        ? FontWeight.w600
-                        : FontWeight.normal,
+                Expanded(
+                  child: Text(
+                    n.isEffectivelyExpired
+                        ? 'Đã hết hạn lúc: ${DateFormat('dd/MM/yyyy HH:mm').format(n.expiredAtLocal!)}'
+                        : 'Hiệu lực đến: ${DateFormat('dd/MM/yyyy HH:mm').format(n.expiredAtLocal!)}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: n.isEffectivelyExpired
+                          ? AppColors.error
+                          : AppColors.textSecondary,
+                      fontWeight: n.isEffectivelyExpired
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                    ),
                   ),
                 ),
               ],
@@ -627,13 +637,14 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
       case 'REJECTED':
         return SlBadge.error('Đã từ chối');
       case 'CANCELLED':
+      case 'CANCELED':
         return SlBadge.neutral('Đã hủy');
       case 'COMPLETED':
         return SlBadge.success('Hoàn tất');
       case 'EXPIRED':
         return SlBadge.neutral('Hết hạn');
       default:
-        return SlBadge.neutral(status);
+        return SlBadge.neutral('Đang xử lý');
     }
   }
 

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/display_formatters.dart';
 import '../../../checkout/domain/checkout_models.dart';
 import '../../../checkout/presentation/checkout_providers.dart';
 import '../../../inspection/domain/inspection_models.dart';
@@ -1460,7 +1461,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                         order.counterNote!.isNotEmpty) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Lý do KTV: "${order.counterNote}"',
+                        'Lý do kỹ thuật viên: "${order.counterNote}"',
                         style: const TextStyle(
                           fontSize: 12,
                           fontStyle: FontStyle.italic,
@@ -1472,7 +1473,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
               ),
               const SizedBox(height: 10),
               const Text(
-                'Lưu ý: Vì KTV đến kiểm định tại địa chỉ của Người bán, Người bán sẽ là bên xác nhận đồng ý khung giờ này trên Seller App.',
+                'Lưu ý: Vì kỹ thuật viên đến kiểm định tại địa chỉ của Người bán, Người bán sẽ là bên xác nhận đồng ý khung giờ này trên Seller App.',
                 style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
             ],
@@ -1610,7 +1611,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                                 Expanded(
                                   child: Text(
                                     order.isAtCenter
-                                        ? 'Cước Lalamove (Hub → Bạn):'
+                                        ? 'Cước Lalamove (Trung tâm kiểm định → Bạn):'
                                         : 'Cước vận chuyển:',
                                     style: const TextStyle(fontSize: 12),
                                   ),
@@ -2145,7 +2146,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Text(
-                    'Chưa có chi tiết checklist từ KTV',
+                    'Chưa có chi tiết checklist từ kỹ thuật viên',
                     style: TextStyle(fontSize: 12, color: Colors.grey),
                   ),
                 )
@@ -2326,7 +2327,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                       color: Color(0xFF0D9488),
                     ),
                     title: const Text(
-                      'Video mở kiện hàng tại Hub',
+                      'Video mở kiện hàng tại trung tâm kiểm định',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -2385,7 +2386,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
           ),
           tabs: const [
             Tab(text: 'Đơn Hàng Mua'),
-            Tab(text: 'Đơn Kiểm Định (KTV)'),
+            Tab(text: 'Đơn Kiểm Định'),
           ],
         ),
       ),
@@ -3255,7 +3256,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                   Expanded(
                     child: Text(
                       order.isAtCenterInspection
-                          ? 'Đơn đã thanh toán đủ. Trung tâm Kiểm định (Hub) đang đóng gói và tạo mã vận đơn Lalamove giao đến bạn.'
+                          ? 'Đơn đã thanh toán đủ. Trung tâm kiểm định đang đóng gói và tạo mã vận đơn Lalamove giao đến bạn.'
                           : (order.isReadyForCarrierPickup
                                 ? 'Người bán đã đóng gói sẵn sàng giao • Đang khởi tạo mã vận đơn Lalamove.'
                                 : 'Người bán đã xác nhận đơn • Đang đóng gói và tạo mã vận đơn Lalamove để đi đơn.'),
@@ -3293,7 +3294,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          'Vận đơn ${activeOutboundShipment.carrier.isNotEmpty ? activeOutboundShipment.carrier.toUpperCase() : "LALAMOVE"}: #${activeOutboundShipment.trackingNumber.isNotEmpty ? activeOutboundShipment.trackingNumber : activeOutboundShipment.shipmentId.substring(0, 8)}',
+                          'Vận đơn ${formatCarrierLabel(activeOutboundShipment.carrier)}: #${activeOutboundShipment.trackingNumber.isNotEmpty ? activeOutboundShipment.trackingNumber : activeOutboundShipment.shipmentId.substring(0, 8)}',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,
@@ -3984,6 +3985,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       order.isAtHome
@@ -3993,12 +3995,14 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                       color: const Color(0xFF0F766E),
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      order.orderType.label,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF0F766E),
+                    Flexible(
+                      child: Text(
+                        order.orderType.label,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF0F766E),
+                        ),
                       ),
                     ),
                   ],
@@ -4187,12 +4191,14 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                         color: Color(0xFF15803D),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'Kiểm định ĐẠT CHUẨN${order.conditionGrade != null ? " (${order.conditionGrade})" : ""}!',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF15803D),
+                      Expanded(
+                        child: Text(
+                          'Kiểm định ĐẠT CHUẨN${order.conditionGrade != null ? " (${order.conditionGrade})" : ""}!',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF15803D),
+                          ),
                         ),
                       ),
                     ],
@@ -4313,24 +4319,31 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                const Row(
-                                  children: [
-                                    Icon(
-                                      Icons.assignment_return_outlined,
-                                      size: 16,
-                                      color: Color(0xFFC2410C),
-                                    ),
-                                    SizedBox(width: 6),
-                                    Text(
-                                      'Vận đơn hoàn trả về Người bán:',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
+                                const Expanded(
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.assignment_return_outlined,
+                                        size: 16,
                                         color: Color(0xFFC2410C),
                                       ),
-                                    ),
-                                  ],
+                                      SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Vận đơn hoàn trả về Người bán:',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFFC2410C),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
+                                const SizedBox(width: 8),
                                 InkWell(
                                   onTap: () => context.push(
                                     '/shipments/tracking/${retShipment.shipmentId}',
@@ -4455,7 +4468,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                 ElevatedButton.icon(
                   icon: const Icon(Icons.event_repeat_rounded, size: 16),
                   label: const Text(
-                    'Dời Lịch Hẹn KTV',
+                    'Dời Lịch Hẹn Kỹ Thuật Viên',
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                   style: ElevatedButton.styleFrom(

@@ -30,7 +30,10 @@ void main() {
       },
     });
     expect(sellerConfirmed.isAtCenterInspection, isTrue);
-    expect(sellerConfirmed.displayStatusLabel, 'Chờ Hub điều phối giao');
+    expect(
+      sellerConfirmed.displayStatusLabel,
+      'Chờ trung tâm kiểm định điều phối giao',
+    );
 
     final carrierDelivered = BuyerOrderModel.fromJson({
       'id': 'ord-deliv-1',
@@ -86,5 +89,45 @@ void main() {
       expect(BuyerOrderModel.fromJson({'deliveryAddress': address}).deliveryAddress, 'Đường số 8');
     }
     expect(BuyerOrderModel.fromJson({'deliveryAddress': '{broken'}).deliveryAddress, isEmpty);
+  });
+
+  test('pendingDeliveryProofLabel returns pending copy for non-terminal SIGNED/DELIVERED and null for terminal', () {
+    final signedPending = ShipmentTrackingModel.fromJson({
+      'shipmentId': 'ship-pod-1',
+      'status': 'PICKED',
+      'providerStatus': 'PICKED_UP',
+      'proofOfDeliveryStatus': 'SIGNED',
+      'proofOfDeliveryAt': '2026-12-02T10:00:00Z',
+    });
+    expect(
+      signedPending.pendingDeliveryProofLabel,
+      'Đã ký nhận · Chờ Lalamove chốt vận đơn',
+    );
+
+    final deliveredPending = ShipmentTrackingModel.fromJson({
+      'shipmentId': 'ship-pod-2',
+      'status': 'PICKED',
+      'providerStatus': 'PICKED_UP',
+      'proofOfDeliveryStatus': 'DELIVERED',
+    });
+    expect(
+      deliveredPending.pendingDeliveryProofLabel,
+      'Đã có bằng chứng giao · Chờ Lalamove chốt vận đơn',
+    );
+
+    final terminalDelivered = ShipmentTrackingModel.fromJson({
+      'shipmentId': 'ship-pod-3',
+      'status': 'DELIVERED',
+      'providerStatus': 'COMPLETED',
+      'proofOfDeliveryStatus': 'SIGNED',
+    });
+    expect(terminalDelivered.pendingDeliveryProofLabel, isNull);
+
+    final terminalCancelled = ShipmentTrackingModel.fromJson({
+      'shipmentId': 'ship-pod-4',
+      'status': 'CANCELLED',
+      'proofOfDeliveryStatus': 'DELIVERED',
+    });
+    expect(terminalCancelled.pendingDeliveryProofLabel, isNull);
   });
 }

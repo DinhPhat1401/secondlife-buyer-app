@@ -398,7 +398,7 @@ class BuyerOrderModel {
     if (isReadyForCarrierPickup) return 'Đã đóng gói • Chờ lấy hàng';
     if (isSellerConfirmedPreparing) {
       return isAtCenterInspection
-          ? 'Chờ Hub điều phối giao'
+          ? 'Chờ trung tâm kiểm định điều phối giao'
           : 'Người bán đang đóng gói';
     }
     if (isAwaitingSellerConfirm) return 'Chờ người bán xác nhận';

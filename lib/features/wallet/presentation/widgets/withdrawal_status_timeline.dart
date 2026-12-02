@@ -44,7 +44,7 @@ String _historyActionLabel(String action) {
     case 'AUTO_COMPLETE':
       return 'Hệ thống tự động hoàn tất sau 48 giờ';
     default:
-      return action.trim().isNotEmpty ? action.trim() : 'Cập nhật trạng thái';
+      return 'Cập nhật trạng thái';
   }
 }
 

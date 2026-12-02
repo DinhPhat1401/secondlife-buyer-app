@@ -13,6 +13,7 @@ const _quickReviewTags = <String>[
   'Giao hàng nhanh',
   'Người bán nhiệt tình',
   'Giá hợp lý',
+  'Kiểm định tại trung tâm chuẩn xác',
 ];
 
 Future<bool?> showOrderReviewSheet(

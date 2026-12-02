@@ -434,7 +434,7 @@ void main() {
           find.text('Đã Kiểm Định Kỹ Thuật Trước Khi Đăng Bán'),
           findsOneWidget,
         );
-        expect(find.text('Hỗ Trợ Kiểm Định Kỹ Thuật (KTV)'), findsNothing);
+        expect(find.text('Hỗ Trợ Kiểm Định Kỹ Thuật'), findsNothing);
         expect(find.textContaining('SL-SEAL-778899'), findsOneWidget);
         expect(find.text('Hãng: LG'), findsOneWidget);
         expect(find.text('Model: FV1409S4W'), findsOneWidget);

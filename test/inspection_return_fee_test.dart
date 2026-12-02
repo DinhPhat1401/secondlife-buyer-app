@@ -142,7 +142,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Đối Soát & Công Nợ Cước Hoàn Từ Hub'),
+        find.text('Đối Soát & Công Nợ Cước Hoàn Từ Trung Tâm Kiểm Định'),
         findsOneWidget,
       );
       expect(find.text('Nạp thêm vào ví'), findsOneWidget);

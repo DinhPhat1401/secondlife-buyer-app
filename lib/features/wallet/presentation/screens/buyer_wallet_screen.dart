@@ -165,7 +165,7 @@ class _BuyerWalletScreenState extends ConsumerState<BuyerWalletScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Báo cáo lỗi: ${kWithdrawalDisputeTypes[wd.disputeType] ?? wd.disputeType}',
+                        'Báo cáo lỗi: ${kWithdrawalDisputeTypes[wd.disputeType] ?? 'Vấn đề khác'}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -181,7 +181,7 @@ class _BuyerWalletScreenState extends ConsumerState<BuyerWalletScreen>
                       if (wd.disputeResolutionOutcome != null) ...[
                         const SizedBox(height: 6),
                         Text(
-                          'Phương án xử lý: ${kWithdrawalResolutionOutcomes[wd.disputeResolutionOutcome] ?? wd.disputeResolutionOutcome}',
+                          'Phương án xử lý: ${kWithdrawalResolutionOutcomes[wd.disputeResolutionOutcome] ?? 'Đang xử lý'}',
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.bold,

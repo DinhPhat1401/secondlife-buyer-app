@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/display_formatters.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../orders/presentation/buyer_order_providers.dart';
 import '../domain/user_report_model.dart';
@@ -423,13 +424,7 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
         widget.initialReportId!.trim().isNotEmpty &&
         report.id == widget.initialReportId!.trim();
     final isBooking = _bookingReturnForReportId == report.id;
-    final statusLabel = switch (report.status) {
-      'OPEN' => 'Chờ tiếp nhận',
-      'IN_REVIEW' => 'Đang thẩm định',
-      'CONFIRMED' => 'Đã xác nhận vi phạm',
-      'DISMISSED' => 'Đã bác bỏ',
-      _ => report.status,
-    };
+    final statusLabel = formatDisputeStatusLabel(report.status);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       shape: RoundedRectangleBorder(
@@ -468,7 +463,7 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
             Text(
               _orderReasons[report.reasonCode] ??
                   _listingReasons[report.reasonCode] ??
-                  report.reasonCode,
+                  'Lý do khác',
               style: const TextStyle(
                 color: AppColors.primary,
                 fontWeight: FontWeight.w600,
@@ -492,11 +487,15 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
             ],
             if (resolved && report.responsibleParty != null) ...[
               const Divider(height: 20),
-              Text('Bên chịu trách nhiệm: ${report.responsibleParty}'),
+              Text(
+                'Bên chịu trách nhiệm: ${formatResponsiblePartyLabel(report.responsibleParty)}',
+              ),
               if (report.decisionReason?.isNotEmpty == true)
                 Text(report.decisionReason!),
-              if (report.resolutionAction == 'RETURN_AND_REFUND')
-                const Text('Phương án xử lý: Hoàn hàng và hoàn tiền'),
+              if (report.resolutionAction?.isNotEmpty == true)
+                Text(
+                  'Phương án xử lý: ${formatDisputeResolutionActionLabel(report.resolutionAction)}',
+                ),
               if (report.returnShipmentId?.isNotEmpty == true) ...[
                 const SizedBox(height: 6),
                 OutlinedButton.icon(
@@ -764,7 +763,7 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
                 'Tiếp nhận khiếu nại',
                 report.createdAt,
                 true,
-                'Lý do: ${_orderReasons[report.reasonCode] ?? _listingReasons[report.reasonCode] ?? report.reasonCode}\nNội dung: ${report.description}',
+                'Lý do: ${_orderReasons[report.reasonCode] ?? _listingReasons[report.reasonCode] ?? 'Lý do khác'}\nNội dung: ${report.description}',
               ),
               const Divider(),
               _timelineStep(
@@ -773,7 +772,7 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
                 report.status != 'OPEN',
                 report.status == 'OPEN'
                     ? 'Đang chờ tiếp nhận.'
-                    : 'Trạng thái: ${report.status}',
+                    : 'Trạng thái: ${formatDisputeStatusLabel(report.status)}',
               ),
               const Divider(),
               _timelineStep(
@@ -781,7 +780,7 @@ class _BuyerDisputesScreenState extends ConsumerState<BuyerDisputesScreen> {
                 report.resolvedAt,
                 resolved,
                 resolved
-                    ? 'Bên chịu trách nhiệm: ${report.responsibleParty ?? 'Chưa xác định'}${report.decisionReason?.isNotEmpty == true ? '\nLý do: ${report.decisionReason}' : ''}'
+                    ? 'Bên chịu trách nhiệm: ${formatResponsiblePartyLabel(report.responsibleParty)}${report.decisionReason?.isNotEmpty == true ? '\nLý do: ${report.decisionReason}' : ''}'
                     : 'Hồ sơ chưa có kết quả cuối cùng.',
               ),
               if (report.resolutionAction == 'RETURN_AND_REFUND') ...[

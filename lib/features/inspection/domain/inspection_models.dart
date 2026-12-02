@@ -3,7 +3,7 @@ import '../../checkout/domain/checkout_models.dart';
 
 enum InspectionOrderType {
   atHome('AT_HOME', 'Kỹ thuật viên đến tận nhà'),
-  atCenter('AT_CENTER', 'Kiểm định tại Hub SecondLife');
+  atCenter('AT_CENTER', 'Kiểm định tại Trung tâm kiểm định SecondLife');
 
   final String code;
   final String label;
@@ -793,7 +793,7 @@ class InspectionOrderModel {
           feeSettledAt != null);
 
   String get statusLabel {
-    switch (status) {
+    switch (status.trim().toUpperCase()) {
       case 'WAITING_SELLER_APPROVAL':
         return 'Chờ Người Bán Duyệt';
       case 'WAITING_BUYER_APPROVAL':
@@ -801,21 +801,28 @@ class InspectionOrderModel {
       case 'WAITING_FEE_PAYMENT':
         return 'Chờ Ký Quỹ Phí (12h)';
       case 'CONFIRMED_PENDING_DISPATCH':
-        return isAtHome ? 'Chờ Điều Phối KTV' : 'Chờ Giao Hub';
+        return isAtHome
+            ? 'Chờ Điều Phối Kỹ Thuật Viên'
+            : 'Chờ Giao Trung Tâm Kiểm Định';
       case 'SCHEDULED':
-        return isAtHome ? 'Đã Lên Lịch Hẹn KTV' : 'Hub Đã Tiếp Nhận';
+        return isAtHome
+            ? 'Đã Lên Lịch Hẹn Kỹ Thuật Viên'
+            : 'Trung Tâm Kiểm Định Đã Tiếp Nhận';
       case 'SHIPPING_TO_CENTER':
-        return 'Đang Chuyển Về Hub';
+        return 'Đang Chuyển Về Trung Tâm Kiểm Định';
       case 'RECEIVED_AT_CENTER':
       case 'ARRIVED_AT_CENTER':
-        return 'Hub Đã Nhận Hàng';
+        return 'Trung Tâm Kiểm Định Đã Nhận Hàng';
       case 'DISPATCHING':
       case 'ASSIGNED':
-        return 'Đã Phân Công KTV';
+        return 'Đã Phân Công Kỹ Thuật Viên';
       case 'INSPECTING':
         return 'Đang Kiểm Định Máy';
       case 'PASSED':
         return 'Kiểm Định ĐẠT CHUẨN';
+      case 'PENDING_FINAL_PAYMENT':
+      case 'AWAITING_FINAL_PAYMENT':
+        return 'Chờ Thanh Toán Cuối';
       case 'FAILED':
         return 'Kiểm Định KHÔNG ĐẠT';
       case 'APPEALED':
@@ -826,6 +833,7 @@ class InspectionOrderModel {
       case 'RETURNING_TO_SELLER':
         return 'Đang Hoàn Về Người Bán';
       case 'RETURNED_TO_SELLER':
+      case 'RETURNED':
         return 'Đã Hoàn Về Người Bán';
       case 'RETURN_SHIPPING_PAYMENT_PENDING':
         return 'Chờ Thanh Toán Cước Hoàn';
@@ -837,14 +845,19 @@ class InspectionOrderModel {
         return 'Người Bán Từ Chối';
       case 'COMPLETED':
         return 'Hoàn Tất Đơn';
+      case 'REFUNDED':
+        return 'Đã Hoàn Tiền';
       case 'EXPIRED':
       case 'FINAL_PAYMENT_EXPIRED':
       case 'PAYMENT_EXPIRED':
         return 'Hết Hạn Thanh Toán';
       case 'CANCELLED':
+      case 'CANCELED':
         return 'Đơn Đã Hủy';
+      case 'PENDING':
+        return 'Chờ Xử Lý';
       default:
-        return status;
+        return 'Đang Xử Lý Kiểm Định';
     }
   }
 }

@@ -372,7 +372,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       children: [
                                         const Expanded(
                                           child: Text(
-                                            'Hỗ Trợ Kiểm Định Kỹ Thuật (KTV)',
+                                            'Hỗ Trợ Kiểm Định Kỹ Thuật',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
@@ -395,7 +395,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                             ),
                                           ),
                                           child: const Text(
-                                            'Tại nhà / Hub',
+                                            'Tại nhà / Trung tâm kiểm định',
                                             style: TextStyle(
                                               fontSize: 9,
                                               fontWeight: FontWeight.bold,
@@ -406,7 +406,7 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                       ],
                                     ),
                                     Text(
-                                      'KTV kiểm tra bo mạch, quay video test và dán tem niêm phong. Tùy chọn khi bấm Mua Ngay.',
+                                      'Kỹ thuật viên kiểm tra bo mạch, quay video test và dán tem niêm phong. Tùy chọn khi bấm Mua Ngay.',
                                       style: TextStyle(
                                         color: Colors.teal.shade800,
                                         fontSize: 11,
@@ -872,12 +872,14 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                 children: [
                   Icon(chip.$1, size: 13, color: const Color(0xFF475569)),
                   const SizedBox(width: 4),
-                  Text(
-                    chip.$2,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: Color(0xFF334155),
-                      fontWeight: FontWeight.w500,
+                  Flexible(
+                    child: Text(
+                      chip.$2,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: Color(0xFF334155),
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
                 ],

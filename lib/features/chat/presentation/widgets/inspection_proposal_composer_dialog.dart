@@ -119,7 +119,7 @@ class _InspectionProposalComposerDialogState
               Text(
                 request.orderType == InspectionOrderType.atHome
                     ? 'Kiểm định tại nhà người bán'
-                    : 'Kiểm định tại ${widget.draft.centerName ?? 'SecondLife Hub'}',
+                    : 'Kiểm định tại ${widget.draft.centerName ?? 'Trung tâm kiểm định SecondLife'}',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 12),

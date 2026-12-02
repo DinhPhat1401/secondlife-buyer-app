@@ -122,3 +122,21 @@ class SellerReviewSummaryModel {
     );
   }
 }
+
+class OrderReviewPageModel {
+  final List<OrderReviewModel> items;
+  final int page;
+  final int size;
+  final int totalElements;
+  final int totalPages;
+
+  const OrderReviewPageModel({
+    this.items = const [],
+    this.page = 0,
+    this.size = 20,
+    this.totalElements = 0,
+    this.totalPages = 0,
+  });
+
+  bool get hasMore => page + 1 < totalPages;
+}

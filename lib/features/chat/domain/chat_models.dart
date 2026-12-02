@@ -59,7 +59,8 @@ String? _parseSystemPayloadToPreview(Map parsed) {
 
   if (type == 'INSPECTION_PROPOSAL') {
     final method = parsed['method']?.toString().toUpperCase();
-    final methodLabel = method == 'AT_HOME' ? 'tại nhà' : 'tại Hub';
+    final methodLabel =
+        method == 'AT_HOME' ? 'tại nhà' : 'tại trung tâm kiểm định';
     final buyerFeePercent = _parseChatInt(parsed['buyerFeePercent']);
     final feeSplit = (parsed['feeSplit'] ?? parsed['feePayer'])?.toString().toUpperCase();
     final splitLabel = buyerFeePercent != null

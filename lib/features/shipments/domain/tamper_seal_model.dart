@@ -38,13 +38,13 @@ class InspectionSealLogModel {
   }
 
   String get stageLabel {
-    switch (stage) {
+    switch (stage.trim().toUpperCase()) {
       case 'INITIAL_SEAL':
-        return 'KTV dán tem niêm phong';
+        return 'Kỹ thuật viên dán tem niêm phong';
       case 'SELLER_TO_CENTER':
-        return 'Người bán gửi tới Hub kiểm định';
+        return 'Người bán gửi tới trung tâm kiểm định';
       case 'CENTER_RECEIVE':
-        return 'Hub tiếp nhận & niêm phong';
+        return 'Trung tâm kiểm định tiếp nhận & niêm phong';
       case 'CARRIER_HANDOVER':
         return 'Bàn giao tài xế vận chuyển';
       case 'DELIVERED_BUYER':
@@ -52,7 +52,7 @@ class InspectionSealLogModel {
       case 'RETURN_TO_SELLER':
         return 'Hoàn trả hàng về người bán';
       default:
-        return stage;
+        return 'Cập nhật trạm quét';
     }
   }
 

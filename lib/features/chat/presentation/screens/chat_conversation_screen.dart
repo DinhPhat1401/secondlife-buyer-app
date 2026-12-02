@@ -59,7 +59,7 @@ class ChatConversationScreen extends ConsumerStatefulWidget {
     // Older app versions sent a text summary immediately after the proposal
     // card. The card already contains that information, so hide the duplicate.
     final legacyInspectionSummary = RegExp(
-      r'^Mình đề xuất kiểm định (tại nhà người bán|tại Hub) với tổng phí dự kiến .+; phương án chia phí: .+\. Mình chưa thanh toán, nhờ bạn xem và phản hồi giúp nhé\.$',
+      r'^Mình đề xuất kiểm định (tại nhà người bán|tại Hub|tại trung tâm kiểm định) với tổng phí dự kiến .+; phương án chia phí: .+\. Mình chưa thanh toán, nhờ bạn xem và phản hồi giúp nhé\.$',
     );
     final messagesWithoutLegacySummaries = <ChatMessageModel>[];
     for (var index = 0; index < messages.length; index++) {
@@ -1086,8 +1086,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                       Expanded(
                         child: Text(
                           isAtHome
-                              ? 'KTV kiểm định tại nhà'
-                              : 'Tại Hub (${centerName ?? 'Trung tâm SecondLife'})',
+                              ? 'Kỹ thuật viên kiểm định tại nhà'
+                              : 'Tại trung tâm kiểm định (${centerName ?? 'Trung tâm kiểm định SecondLife'})',
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1146,12 +1146,16 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                           'Phần bạn cần trả: ',
                           style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
                         ),
-                        Text(
-                          _currencyFormatter.format(buyerFeeShare),
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.bold,
-                            color: accentColor,
+                        Flexible(
+                          child: Text(
+                            _currencyFormatter.format(buyerFeeShare),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                              color: accentColor,
+                            ),
                           ),
                         ),
                       ],
