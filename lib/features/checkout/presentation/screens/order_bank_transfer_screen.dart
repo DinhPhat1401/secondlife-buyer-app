@@ -79,6 +79,12 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
       _handlePaymentCompleted();
     } else if (nextRemaining == Duration.zero && !_isCompleted) {
       _countdownTimer?.cancel();
+      if (!_expiredDialogShown && mounted) {
+        _expiredDialogShown = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _showExpiredDialog();
+        });
+      }
     }
   }
 
@@ -143,7 +149,18 @@ class _OrderBankTransferScreenState extends ConsumerState<OrderBankTransferScree
           return;
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      if (!silent && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Không thể kiểm tra trạng thái chuyển khoản lúc này. Vui lòng thử lại.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
 
     if (!silent && mounted) {
       setState(() => _isChecking = false);

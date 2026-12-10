@@ -153,6 +153,34 @@ class ChatConversationScreen extends ConsumerStatefulWidget {
     return false;
   }
 
+  /// Unified Buyer negotiation eligibility (syncs with Web FE & BE).
+  static bool computeCanNegotiate({
+    required double price,
+    required String status,
+    required bool hasPendingOffer,
+    required bool hasAcceptedOrCompletedOffer,
+  }) {
+    final normStatus = status.trim().toUpperCase();
+    return price > 0 &&
+        normStatus == 'ACTIVE' &&
+        !hasPendingOffer &&
+        !hasAcceptedOrCompletedOffer;
+  }
+
+  /// Unified Buyer purchase eligibility (syncs with Web FE & BE).
+  static bool computeCanBuy({
+    required double price,
+    required String status,
+    String? acceptedNegId,
+  }) {
+    final normStatus = status.trim().toUpperCase();
+    final hasAcceptedNeg =
+        acceptedNegId != null && acceptedNegId.trim().isNotEmpty;
+    return price > 0 &&
+        (normStatus == 'ACTIVE' ||
+            (normStatus == 'RESERVED' && hasAcceptedNeg));
+  }
+
   @override
   ConsumerState<ChatConversationScreen> createState() =>
       _ChatConversationScreenState();
@@ -176,21 +204,43 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     super.initState();
     _inspectionDraft = widget.initialInspectionDraft;
     Future.microtask(() async {
+      if (!mounted) return;
       if (widget.room == null &&
           ref.read(chatRoomsNotifierProvider).rooms.isEmpty) {
         await ref.read(chatRoomsNotifierProvider.notifier).fetchRooms();
+        if (!mounted) return;
       }
       await ref
           .read(chatMessagesNotifierProvider.notifier)
           .fetchMessages(widget.roomId);
+      if (!mounted) return;
       await ref
           .read(chatRoomsNotifierProvider.notifier)
           .markRoomAsRead(widget.roomId);
+      if (!mounted) return;
       ref.read(buyerNegotiationsNotifierProvider.notifier).fetchNegotiations();
-      if (widget.initialInspectionDraft != null) {
+      final resolvedPostId = _readResolvedRoom()?.postId ?? '';
+      bool postLocked = false;
+      if (resolvedPostId.isNotEmpty) {
+        ref.invalidate(postDetailProvider(resolvedPostId));
+        try {
+          final freshDetail =
+              await ref.read(postDetailProvider(resolvedPostId).future);
+          if (!mounted) return;
+          final freshSt = freshDetail.status.trim().toUpperCase();
+          postLocked = freshSt == 'INACTIVE' || freshSt == 'RETURNING';
+        } catch (_) {}
+      }
+      if (mounted && widget.initialInspectionDraft != null && !postLocked) {
         _openInspectionProposal(widget.initialInspectionDraft!);
       }
     });
+  }
+
+  ChatRoomModel? _readResolvedRoom() {
+    if (widget.room != null) return widget.room;
+    final rooms = ref.read(chatRoomsNotifierProvider).rooms;
+    return rooms.where((r) => r.id == widget.roomId).firstOrNull;
   }
 
   ChatRoomModel? get _resolvedRoom {
@@ -298,11 +348,12 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
         .read(chatMessagesNotifierProvider.notifier)
         .sendMessage(widget.roomId, text);
 
+    if (!mounted) return;
     setState(() => _isSending = false);
 
     if (success) {
       _scrollToBottom();
-    } else if (mounted) {
+    } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Không thể gửi tin nhắn. Vui lòng thử lại.')),
       );
@@ -313,7 +364,7 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     double? lastOfferPrice,
     String? lastOfferStatus,
   }) async {
-    final room = _resolvedRoom;
+    final room = _readResolvedRoom();
     if (room == null || room.postId.trim().isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -530,6 +581,16 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     final displayMessages =
         ChatConversationScreen.deduplicateMessages(messagesState.messages);
     final postId = room?.postId ?? '';
+    final freshPost = postId.isNotEmpty
+        ? ref.watch(postDetailProvider(postId)).asData?.value
+        : null;
+    final effectivePostStatus =
+        (freshPost?.status ?? room?.postStatus ?? 'ACTIVE').trim().toUpperCase();
+    final effectivePostPrice = freshPost?.price ?? room?.postPrice ?? 0.0;
+    final isReturningListing = effectivePostStatus == 'RETURNING';
+    final isPausedListing = effectivePostStatus == 'INACTIVE';
+    final isListingLocked = isReturningListing || isPausedListing;
+
     final postNegotiations = postId.isNotEmpty
         ? negotiationsState.negotiations
             .where((n) => n.postId == postId)
@@ -544,8 +605,22 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       postNegotiations: postNegotiations,
       displayMessages: displayMessages,
     );
-    final canMakeNewOffer =
-        _isBuyerInRoom && !hasPendingOffer && !hasAcceptedOrCompletedOffer;
+    final acceptedNeg = postNegotiations
+        .where((n) => n.isAccepted && !n.isEffectivelyExpired)
+        .firstOrNull;
+    final canNegotiate = _isBuyerInRoom &&
+        ChatConversationScreen.computeCanNegotiate(
+          price: effectivePostPrice,
+          status: effectivePostStatus,
+          hasPendingOffer: hasPendingOffer,
+          hasAcceptedOrCompletedOffer: hasAcceptedOrCompletedOffer,
+        );
+    final canBuy = _isBuyerInRoom &&
+        ChatConversationScreen.computeCanBuy(
+          price: effectivePostPrice,
+          status: effectivePostStatus,
+          acceptedNegId: acceptedNeg?.id,
+        );
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
@@ -599,6 +674,9 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
             onPressed: () {
               ref.read(chatMessagesNotifierProvider.notifier).fetchMessages(widget.roomId);
               ref.read(buyerNegotiationsNotifierProvider.notifier).fetchNegotiations();
+              if (postId.isNotEmpty) {
+                ref.invalidate(postDetailProvider(postId));
+              }
             },
           ),
         ],
@@ -606,7 +684,57 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       body: Column(
         children: [
           if (room?.postTitle != null)
-            _buildProductBanner(room!, canMakeNewOffer: canMakeNewOffer),
+            _buildProductBanner(
+              room!,
+              canNegotiate: canNegotiate,
+              canBuy: canBuy,
+              acceptedNegId: acceptedNeg?.id,
+            ),
+          if (isReturningListing || isPausedListing)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: isPausedListing
+                    ? const Color(0xFFFFFBEB)
+                    : const Color(0xFFEEF2FF),
+                border: Border(
+                  bottom: BorderSide(
+                    color: isPausedListing
+                        ? const Color(0xFFFDE68A)
+                        : const Color(0xFFC7D2FE),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isPausedListing
+                        ? Icons.pause_circle_outline_rounded
+                        : Icons.assignment_return_outlined,
+                    size: 16,
+                    color: isPausedListing
+                        ? const Color(0xFFB45309)
+                        : const Color(0xFF4338CA),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      isPausedListing
+                          ? 'Sản phẩm đang tạm ngừng bán'
+                          : 'Đang hoàn hàng về người bán',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: isPausedListing
+                            ? const Color(0xFF92400E)
+                            : const Color(0xFF3730A3),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -643,9 +771,14 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
               displayMessages: displayMessages,
               hasPendingOffer: hasPendingOffer,
               hasAcceptedOrCompletedOffer: hasAcceptedOrCompletedOffer,
+              canNegotiate: canNegotiate,
+              canBuy: canBuy,
             ),
           ),
-          _buildInputBar(canMakeNewOffer: canMakeNewOffer),
+          _buildInputBar(
+            canMakeNewOffer: canNegotiate,
+            isListingLocked: isListingLocked,
+          ),
         ],
       ),
     );
@@ -656,6 +789,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     required List<ChatMessageModel> displayMessages,
     required bool hasPendingOffer,
     required bool hasAcceptedOrCompletedOffer,
+    required bool canNegotiate,
+    required bool canBuy,
   }) {
     if (messagesState.isLoading) {
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
@@ -693,6 +828,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
           msg,
           hasPendingOffer: hasPendingOffer,
           hasAcceptedOrCompletedOffer: hasAcceptedOrCompletedOffer,
+          canNegotiate: canNegotiate,
+          canBuy: canBuy,
         );
       },
     );
@@ -700,7 +837,9 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
 
   Widget _buildProductBanner(
     ChatRoomModel room, {
-    required bool canMakeNewOffer,
+    required bool canNegotiate,
+    required bool canBuy,
+    String? acceptedNegId,
   }) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -765,20 +904,43 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
               ),
             ),
           ),
-          if (canMakeNewOffer) ...[
-            const SizedBox(width: 8),
+          if (canNegotiate) ...[
+            const SizedBox(width: 6),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
                 minimumSize: Size.zero,
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
               ),
-              icon: const Icon(Icons.handshake_rounded, size: 14),
-              label: const Text('Trả Giá', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              icon: const Icon(Icons.handshake_rounded, size: 13),
+              label: const Text('Trả Giá', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
               onPressed: () => _openMakeOfferDialog(),
+            ),
+          ] else if (canBuy && room.postId.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.success,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              icon: const Icon(Icons.shopping_bag_outlined, size: 13),
+              label: const Text('Mua Ngay', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+              onPressed: () {
+                final negQuery =
+                    (acceptedNegId != null && acceptedNegId.isNotEmpty)
+                        ? '&negotiationId=${Uri.encodeComponent(acceptedNegId)}'
+                        : '';
+                context.push(
+                  '/checkout?postId=${Uri.encodeComponent(room.postId)}$negQuery',
+                );
+              },
             ),
           ],
           const SizedBox(width: 6),
@@ -807,6 +969,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     ChatMessageModel msg, {
     required bool hasPendingOffer,
     required bool hasAcceptedOrCompletedOffer,
+    required bool canNegotiate,
+    required bool canBuy,
   }) {
     if (msg.isSystem) {
       if (msg.isInspectionProposal) {
@@ -817,6 +981,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
           msg,
           hasPendingOffer: hasPendingOffer,
           hasAcceptedOrCompletedOffer: hasAcceptedOrCompletedOffer,
+          canNegotiate: canNegotiate,
+          canBuy: canBuy,
         );
       }
       return _buildGenericSystemBubble(msg);
@@ -1237,6 +1403,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     ChatMessageModel msg, {
     required bool hasPendingOffer,
     required bool hasAcceptedOrCompletedOffer,
+    required bool canNegotiate,
+    required bool canBuy,
   }) {
     final negotiationsState = ref.watch(buyerNegotiationsNotifierProvider);
     final room = _resolvedRoom;
@@ -1571,10 +1739,7 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
 
             // Action Buttons
             if (isRejected) ...[
-              if (_isBuyerInRoom &&
-                  !hasPendingOffer &&
-                  !hasAcceptedOrCompletedOffer &&
-                  !isMaxRejectionsReached)
+              if (canNegotiate && !isMaxRejectionsReached)
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
@@ -1609,7 +1774,7 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                 onPressed: () => context.go('/orders'),
               )
             else if (isAccepted) ...[
-              if (_isBuyerInRoom)
+              if (canBuy)
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.success,
@@ -1649,10 +1814,7 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                   },
                 ),
             ] else if (isExpired)
-              if (_isBuyerInRoom &&
-                  !hasPendingOffer &&
-                  !hasAcceptedOrCompletedOffer &&
-                  room?.postId.isNotEmpty == true)
+              if (canNegotiate && room?.postId.isNotEmpty == true)
                 TextButton.icon(
                   onPressed: () => _openMakeOfferDialog(),
                   icon: const Icon(Icons.refresh_rounded, size: 15),
@@ -1783,7 +1945,10 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     );
   }
 
-  Widget _buildInputBar({required bool canMakeNewOffer}) {
+  Widget _buildInputBar({
+    required bool canMakeNewOffer,
+    required bool isListingLocked,
+  }) {
     final room = _resolvedRoom;
     return SafeArea(
       top: false,
@@ -1802,7 +1967,7 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                 tooltip: 'Đề xuất giá',
                 onPressed: () => _openMakeOfferDialog(),
               ),
-            if (_inspectionDraft != null)
+            if (_inspectionDraft != null && !isListingLocked)
               TextButton.icon(
                 onPressed: () => _openInspectionProposal(_inspectionDraft!),
                 style: TextButton.styleFrom(

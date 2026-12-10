@@ -72,16 +72,18 @@ class BuyerNegotiationsNotifier extends Notifier<NegotiationsState> {
   Future<SubmitOfferResult> submitOffer(String postId, double price) async {
     try {
       final created = await _repository.createNegotiation(postId: postId, offeredPrice: price);
-      state = state.copyWith(negotiations: [created, ...state.negotiations]);
+      if (ref.mounted) {
+        state = state.copyWith(negotiations: [created, ...state.negotiations]);
+      }
       return SubmitOfferResult.success(created);
     } on DioException catch (e) {
       final appEx = AppException.fromDio(e);
-      state = state.copyWith(errorMessage: appEx.message);
       return SubmitOfferResult.failure(appEx.message);
     } catch (e) {
-      final err = e.toString();
-      state = state.copyWith(errorMessage: err);
-      return SubmitOfferResult.failure(err);
+      final msg = e is AppException
+          ? e.message
+          : 'Không thể gửi đề xuất giá lúc này. Vui lòng thử lại.';
+      return SubmitOfferResult.failure(msg);
     }
   }
 

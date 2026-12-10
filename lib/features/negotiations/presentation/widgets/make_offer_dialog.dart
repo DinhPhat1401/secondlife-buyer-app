@@ -32,9 +32,21 @@ class _MakeOfferDialogState extends ConsumerState<MakeOfferDialog> {
 
   double? _resolvedLastPrice;
   String? _resolvedLastStatus;
+  int _floor = 0;
+  int _ceiling = 0;
+  int? _minRejectedSellerPrice;
+  int _buyerRejectedCount = 0;
+  int _sellerRejectedCount = 0;
+
+  static const int _priceStep = 1000;
+  static const int _maxRejectionsPerRole = 3;
 
   final NumberFormat _currencyFormatter =
       NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
+
+  int _roundToStep(double value) {
+    return ((value / _priceStep).round() * _priceStep);
+  }
 
   @override
   void initState() {
@@ -43,36 +55,60 @@ class _MakeOfferDialogState extends ConsumerState<MakeOfferDialog> {
     _resolvedLastPrice = widget.lastOfferPrice;
     _resolvedLastStatus = widget.lastOfferStatus;
 
-    if (_resolvedLastPrice == null) {
-      final existingNegs = ref
-          .read(buyerNegotiationsNotifierProvider)
-          .negotiations
-          .where((n) => n.postId == widget.postId)
-          .toList();
-      if (existingNegs.isNotEmpty) {
-        final lastNeg = existingNegs.first;
-        _resolvedLastPrice = lastNeg.offeredPrice;
-        _resolvedLastStatus = lastNeg.status;
+    final existingNegs = ref
+        .read(buyerNegotiationsNotifierProvider)
+        .negotiations
+        .where((n) => n.postId == widget.postId)
+        .toList();
+
+    for (final neg in existingNegs) {
+      if (!neg.isRejected) continue;
+      final p = neg.offeredPrice.round();
+      if (neg.isSellerProposed) {
+        _sellerRejectedCount += 1;
+        if (p > 0 && (_minRejectedSellerPrice == null || p < _minRejectedSellerPrice!)) {
+          _minRejectedSellerPrice = p;
+        }
+      } else {
+        _buyerRejectedCount += 1;
+        if (p > _floor) {
+          _floor = p;
+        }
       }
     }
 
-    if (_resolvedLastPrice != null && _isRejected) {
-      // Suggest midway between rejected offer and original price
-      final diff = widget.originalPrice - _resolvedLastPrice!;
-      if (diff > 20000) {
-        _currentOffer = (_resolvedLastPrice! + (diff * 0.4)).roundToDouble();
-      } else {
-        _currentOffer = (_resolvedLastPrice! + 10000).clamp(0, widget.originalPrice - 1000);
-      }
+    if (_resolvedLastPrice == null && existingNegs.isNotEmpty) {
+      final lastNeg = existingNegs.first;
+      _resolvedLastPrice = lastNeg.offeredPrice;
+      _resolvedLastStatus = lastNeg.status;
+    }
+
+    final originalInt = widget.originalPrice.round();
+    _ceiling = (_minRejectedSellerPrice != null &&
+            (originalInt <= 0 || _minRejectedSellerPrice! < originalInt))
+        ? _minRejectedSellerPrice!
+        : originalInt;
+
+    if (_floor > 0 && _ceiling > _floor + _priceStep) {
+      final mid = _roundToStep(_floor + (_ceiling - _floor) * 0.4);
+      final clamped = mid.clamp(_floor + _priceStep, _ceiling - _priceStep);
+      _currentOffer = clamped.toDouble();
+    } else if (_ceiling > _priceStep) {
+      final suggested = _roundToStep(_ceiling * 0.9);
+      final clamped = suggested.clamp(_priceStep, _ceiling - _priceStep);
+      _currentOffer = clamped.toDouble();
     } else {
-      // Default 10% discount suggestion
-      _currentOffer = (widget.originalPrice * 0.9).roundToDouble();
+      _currentOffer = 0;
     }
 
     _priceController = TextEditingController(text: _formatRawPrice(_currentOffer));
   }
 
-  bool get _isRejected => _resolvedLastStatus?.toUpperCase() == 'REJECTED';
+  bool get _isRejected => _floor > 0 || _resolvedLastStatus?.toUpperCase() == 'REJECTED';
+  bool get _isDeadlocked => _ceiling > 0 && (_ceiling - _floor) <= _priceStep;
+  bool get _isBothExhausted =>
+      _buyerRejectedCount >= _maxRejectionsPerRole &&
+      _sellerRejectedCount >= _maxRejectionsPerRole;
 
   @override
   void dispose() {
@@ -85,26 +121,41 @@ class _MakeOfferDialogState extends ConsumerState<MakeOfferDialog> {
   }
 
   void _applyOffer(double price) {
+    final maxAllowed = (_ceiling > _priceStep ? _ceiling - _priceStep : 0).toDouble();
+    final minAllowed = (_floor > 0 ? _floor + _priceStep : _priceStep).toDouble();
+    final rounded = _roundToStep(price).toDouble();
     setState(() {
-      _currentOffer = price.clamp(0, widget.originalPrice - 1000);
+      _currentOffer = maxAllowed >= minAllowed
+          ? rounded.clamp(minAllowed, maxAllowed)
+          : rounded.clamp(0, maxAllowed);
       _priceController.text = _formatRawPrice(_currentOffer);
       _serverErrorMessage = null;
     });
   }
 
   String? get _validationError {
-    if (_currentOffer <= 0) {
-      return 'Vui lòng nhập mức giá hợp lệ.';
+    final offerInt = _currentOffer.round();
+    if (_isDeadlocked || _isBothExhausted) {
+      return 'Thương lượng đã kết thúc do không còn khoảng giá phù hợp giữa hai bên. Bạn có thể đặt mua theo giá niêm yết.';
     }
-
-    if (_isRejected && _resolvedLastPrice != null && _currentOffer <= _resolvedLastPrice!) {
-      return 'Mức giá mới phải cao hơn mức cũ đã bị từ chối (${_currencyFormatter.format(_resolvedLastPrice!)})';
+    if (_buyerRejectedCount >= _maxRejectionsPerRole) {
+      return 'Bạn đã hết số lần đề xuất giá bị từ chối tối đa ($_maxRejectionsPerRole lần) cho sản phẩm này.';
     }
-
-    if (_currentOffer >= widget.originalPrice) {
-      return 'Mức trả giá phải thấp hơn giá niêm yết (${_currencyFormatter.format(widget.originalPrice)})';
+    if (offerInt < _priceStep) {
+      return 'Mức giá đề xuất tối thiểu là 1.000 đ.';
     }
-
+    if (offerInt % _priceStep != 0) {
+      return 'Mức giá đề xuất phải là bội số của 1.000 đ.';
+    }
+    if (_floor > 0 && offerInt <= _floor) {
+      return 'Mức giá mới phải lớn hơn mức cao nhất bạn đã bị từ chối (${_currencyFormatter.format(_floor)}).';
+    }
+    if (_ceiling > 0 && offerInt >= _ceiling) {
+      if (_minRejectedSellerPrice != null && _ceiling == _minRejectedSellerPrice) {
+        return 'Mức giá mới phải thấp hơn mức thấp nhất người bán đã bị từ chối (${_currencyFormatter.format(_ceiling)}).';
+      }
+      return 'Mức trả giá phải thấp hơn giá niêm yết (${_currencyFormatter.format(widget.originalPrice)}).';
+    }
     return null;
   }
 
@@ -126,11 +177,14 @@ class _MakeOfferDialogState extends ConsumerState<MakeOfferDialog> {
               children: [
                 const Icon(Icons.handshake_outlined, color: AppColors.primary, size: 24),
                 const SizedBox(width: 8),
-                Text(
-                  _isRejected ? 'Đề Xuất Giá Lại' : 'Thương Lượng Giá',
-                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                Expanded(
+                  child: Text(
+                    _isRejected ? 'Đề Xuất Giá Lại' : 'Thương Lượng Giá',
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
                 IconButton(
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.of(context).pop(),

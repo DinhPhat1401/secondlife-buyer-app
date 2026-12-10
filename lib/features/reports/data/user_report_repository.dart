@@ -95,7 +95,7 @@ class UserReportRepository {
     return _readReport(response.data);
   }
 
-  /// POST /api/v1/reports/{reportId}/submissions
+  /// POST /api/v1/reports/{reportId}/responses
   Future<void> submitSupplementalEvidence({
     required String reportId,
     required String message,
@@ -105,7 +105,7 @@ class UserReportRepository {
       ApiEndpoints.reportSubmissions(reportId),
       data: {
         'requestId': const Uuid().v4(),
-        'message': message.trim(),
+        'description': message.trim(),
         'evidenceUrls': evidenceUrls,
       },
     );

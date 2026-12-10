@@ -88,6 +88,10 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
     switch (status.toUpperCase()) {
       case 'SOLD':
         return 'Đã bán';
+      case 'INACTIVE':
+        return 'Tạm ngừng bán';
+      case 'RETURNING':
+        return 'Đang hoàn hàng về người bán';
       case 'RESERVED':
       case 'PENDING':
       case 'PENDING_ORDER':
@@ -244,24 +248,38 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFCCFBF1),
+                                color: product.isWithinInspectionCooldown
+                                    ? const Color(0xFFCCFBF1)
+                                    : const Color(0xFFF1F5F9),
                                 borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Icon(
                                     Icons.verified_rounded,
                                     size: 13,
-                                    color: Color(0xFF0F766E),
+                                    color: product.isWithinInspectionCooldown
+                                        ? const Color(0xFF0F766E)
+                                        : const Color(0xFF475569),
                                   ),
-                                  SizedBox(width: 4),
-                                  Text(
-                                    'Đã kiểm định',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0F766E),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      product.isWithinInspectionCooldown
+                                          ? (product.formattedInspectedDate != null
+                                                ? 'Đã kiểm định ${product.formattedInspectedDate} · Bảo chứng 60 ngày'
+                                                : 'Đã kiểm định · Bảo chứng 60 ngày')
+                                          : 'Đã kiểm định (quá 60 ngày)',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: product.isWithinInspectionCooldown
+                                            ? const Color(0xFF0F766E)
+                                            : const Color(0xFF475569),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -274,15 +292,19 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFEE2E2),
+                                color: product.isPaused
+                                    ? const Color(0xFFFEF3C7)
+                                    : const Color(0xFFFEE2E2),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
                                 _listingStatusLabel(product.status),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11.5,
                                   fontWeight: FontWeight.bold,
-                                  color: Color(0xFFB91C1C),
+                                  color: product.isPaused
+                                      ? const Color(0xFF92400E)
+                                      : const Color(0xFFB91C1C),
                                 ),
                               ),
                             ),
@@ -300,6 +322,51 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       ),
                       const SizedBox(height: 10),
                       _buildListingMetadataChips(context, product),
+                      if (product.isPaused) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFFBEB),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: const Color(0xFFFDE68A)),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.pause_circle_outline_rounded,
+                                color: Color(0xFFB45309),
+                                size: 22,
+                              ),
+                              SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Sản phẩm đang tạm ngừng bán',
+                                      style: TextStyle(
+                                        color: Color(0xFF92400E),
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                      ),
+                                    ),
+                                    SizedBox(height: 2),
+                                    Text(
+                                      'Người bán đang tạm ẩn sản phẩm này. Bạn không thể mua, trả giá hoặc yêu cầu kiểm định lúc này.',
+                                      style: TextStyle(
+                                        color: Color(0xFFB45309),
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
 
                       // Escrow protection banner
@@ -347,8 +414,13 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
 
                       // Pre-listing verified inspection badge OR generic inspection add-on banner
                       if (product.isPreInspected)
-                        _buildPreInspectedCard(context, product)
-                      else
+                        _buildPreInspectedCard(
+                          context,
+                          product,
+                          canTransact: canTransact,
+                          isAuthenticated: isAuthenticated,
+                        )
+                      else if (!product.isPaused)
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
@@ -707,20 +779,45 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                       vertical: 12,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
+                      color: product.isPaused
+                          ? const Color(0xFFFFFBEB)
+                          : const Color(0xFFF1F5F9),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFCBD5E1)),
-                    ),
-                    child: Text(
-                      isOwnListing
-                          ? 'Đây là sản phẩm do chính bạn đăng bán. Bạn không thể tự mua hoặc trả giá.'
-                          : 'Sản phẩm hiện ${_listingStatusLabel(product.status).toLowerCase()} và không thể đặt mua.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF475569),
+                      border: Border.all(
+                        color: product.isPaused
+                            ? const Color(0xFFFDE68A)
+                            : const Color(0xFFCBD5E1),
                       ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (product.isPaused) ...[
+                          const Icon(
+                            Icons.pause_circle_outline_rounded,
+                            size: 18,
+                            color: Color(0xFFB45309),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Text(
+                            isOwnListing
+                                ? 'Đây là sản phẩm do chính bạn đăng bán. Bạn không thể tự mua hoặc trả giá.'
+                                : product.isPaused
+                                    ? 'Sản phẩm đang tạm ngừng bán'
+                                    : 'Sản phẩm hiện ${_listingStatusLabel(product.status).toLowerCase()} và không thể đặt mua.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: product.isPaused
+                                  ? const Color(0xFF92400E)
+                                  : const Color(0xFF475569),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 : Row(
@@ -892,34 +989,72 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
 
   Widget _buildPreInspectedCard(
     BuildContext context,
-    MarketplaceProductModel product,
-  ) {
+    MarketplaceProductModel product, {
+    required bool canTransact,
+    required bool isAuthenticated,
+  }) {
+    final withinCooldown = product.isWithinInspectionCooldown;
+    final canReinspect =
+        !withinCooldown && !product.isSold && canTransact && product.canRequestReinspection;
+
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF0FDFA),
+        color: withinCooldown
+            ? const Color(0xFFF0FDFA)
+            : const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF5EEAD4)),
+        border: Border.all(
+          color: withinCooldown
+              ? const Color(0xFF5EEAD4)
+              : const Color(0xFFCBD5E1),
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.verified_rounded,
-                color: Color(0xFF0F766E),
+                color: withinCooldown
+                    ? const Color(0xFF0F766E)
+                    : const Color(0xFF475569),
                 size: 22,
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
-                child: Text(
-                  'Đã Kiểm Định Kỹ Thuật Trước Khi Đăng Bán',
-                  style: TextStyle(
-                    color: Color(0xFF0F766E),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12.5,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      withinCooldown
+                          ? 'Đã Kiểm Định Kỹ Thuật Trước Khi Đăng Bán'
+                          : 'Đã kiểm định trước đó (quá 60 ngày)',
+                      style: TextStyle(
+                        color: withinCooldown
+                            ? const Color(0xFF0F766E)
+                            : const Color(0xFF334155),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      withinCooldown
+                          ? (product.formattedInspectedDate != null
+                                ? 'Đã kiểm định ${product.formattedInspectedDate} · Bảo chứng 60 ngày'
+                                : 'Bảo chứng chất lượng 60 ngày')
+                          : 'Đã quá thời hạn bảo chứng 60 ngày — có thể yêu cầu kiểm định lại.',
+                      style: TextStyle(
+                        color: withinCooldown
+                            ? const Color(0xFF115E59)
+                            : const Color(0xFF64748B),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -992,9 +1127,86 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
               ],
             ),
           ],
+          if (canReinspect) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFF0F766E),
+                  side: const BorderSide(color: Color(0xFF0D9488)),
+                  backgroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                icon: const Icon(Icons.verified_user_outlined, size: 16),
+                label: const Text(
+                  'Yêu cầu kiểm định lại',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                ),
+                onPressed: () => _showReinspectionConfirmDialog(
+                  context,
+                  product,
+                  isAuthenticated: isAuthenticated,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Future<void> _showReinspectionConfirmDialog(
+    BuildContext context,
+    MarketplaceProductModel product, {
+    required bool isAuthenticated,
+  }) async {
+    final inspectedStr = product.formattedInspectedDate;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.verified_user_outlined, color: Color(0xFF0F766E)),
+            SizedBox(width: 8),
+            Expanded(child: Text('Yêu cầu kiểm định lại')),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Text(
+            inspectedStr != null
+                ? 'Lần kiểm định trước của sản phẩm (ngày $inspectedStr) đã quá thời hạn bảo chứng 60 ngày. Bạn có muốn chuyển sang trang đặt hàng để đăng ký kiểm định kỹ thuật lại không?'
+                : 'Lần kiểm định trước của sản phẩm đã quá thời hạn bảo chứng 60 ngày. Bạn có muốn chuyển sang trang đặt hàng để đăng ký kiểm định kỹ thuật lại không?',
+            style: const TextStyle(fontSize: 13.5, height: 1.4),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Để sau'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0D9488),
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Tiếp tục kiểm định'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    if (!isAuthenticated) {
+      context.push('/login');
+      return;
+    }
+    context.push('/checkout?postId=${product.id}');
   }
 
   Widget _infoBadge(String text, Color color) {

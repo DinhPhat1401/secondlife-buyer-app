@@ -261,18 +261,22 @@ class _TamperSealLookupSheetState extends State<TamperSealLookupSheet> {
                             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, letterSpacing: 0.5),
                           ),
                         ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: _sealResult!.isIntact ? const Color(0xFF22C55E) : AppColors.error,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            _sealResult!.isIntact ? 'TEM NGUYÊN VẸN' : 'BỊ RÁCH / BẤT THƯỜNG',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
+                        Flexible(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color: _sealResult!.isIntact ? const Color(0xFF22C55E) : AppColors.error,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              _sealResult!.isIntact ? 'TEM NGUYÊN VẸN' : 'BỊ RÁCH / BẤT THƯỜNG',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                         ),

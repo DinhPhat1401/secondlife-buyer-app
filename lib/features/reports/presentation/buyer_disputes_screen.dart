@@ -1229,7 +1229,7 @@ class _CreateReportSheetState extends ConsumerState<_CreateReportSheet> {
                   controller: _postIdController,
                   decoration: const InputDecoration(
                     labelText: 'Mã bài đăng cần báo cáo *',
-                    hintText: 'Post ID hoặc UUID',
+                    hintText: 'Nhập mã tin đăng',
                   ),
                   validator: (value) => value == null || value.trim().isEmpty
                       ? 'Vui lòng nhập mã bài đăng'

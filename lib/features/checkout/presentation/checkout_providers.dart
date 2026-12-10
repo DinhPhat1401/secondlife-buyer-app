@@ -164,7 +164,7 @@ final selectedDeliveryAddressProvider =
     );
 
 final shippingQuoteProvider =
-    FutureProvider.family<
+    FutureProvider.autoDispose.family<
       ShippingQuoteModel,
       ({String postId, String? negotiationId})
     >((ref, arg) async {

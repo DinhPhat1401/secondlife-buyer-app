@@ -49,9 +49,16 @@ class SellerWalletState {
 
   List<WalletTransactionModel> get filteredTransactions {
     if (transactionTypeFilter == 'ALL') return transactions;
-    return transactions
-        .where((tx) => tx.type.code == transactionTypeFilter)
-        .toList();
+    final normalizedFilter = transactionTypeFilter.trim().toUpperCase();
+    return transactions.where((tx) {
+      if (normalizedFilter == 'WITHDRAW' || normalizedFilter == 'WITHDRAWAL') {
+        return tx.type == WalletTransactionType.withdrawal;
+      }
+      if (normalizedFilter == 'EARNING' || normalizedFilter == 'ORDER_PAYOUT') {
+        return tx.type == WalletTransactionType.orderPayout;
+      }
+      return tx.type.code == normalizedFilter;
+    }).toList();
   }
 
   SavedBankAccountModel? get defaultBankAccount {

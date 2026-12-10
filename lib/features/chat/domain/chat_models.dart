@@ -94,10 +94,12 @@ String? _parseSystemPayloadToPreview(Map parsed) {
   }
 
   if (parsed.containsKey('message') && parsed['message'] != null) {
-    return parsed['message'].toString();
+    final msg = parsed['message'].toString().trim();
+    if (msg.isNotEmpty) return msg;
   }
   if (parsed.containsKey('text') && parsed['text'] != null) {
-    return parsed['text'].toString();
+    final txt = parsed['text'].toString().trim();
+    if (txt.isNotEmpty) return txt;
   }
 
   return 'Thông báo hệ thống';
@@ -154,6 +156,7 @@ class ChatRoomModel {
   final String? lastMessage;
   final String? updatedAt;
   final double? postPrice;
+  final String? postStatus;
 
   const ChatRoomModel({
     required this.id,
@@ -161,6 +164,7 @@ class ChatRoomModel {
     this.postTitle,
     this.postImageUrl,
     this.postPrice,
+    this.postStatus,
     required this.buyerId,
     this.buyerName = 'Người mua',
     this.buyerAvatar,
@@ -182,6 +186,7 @@ class ChatRoomModel {
       postPrice: _parseChatDouble(
         json['postPrice'] ?? json['price'] ?? json['originalPrice'],
       ),
+      postStatus: json['postStatus']?.toString(),
       buyerId: json['buyerId']?.toString() ?? '',
       buyerName: json['buyerName']?.toString() ?? '',
       buyerAvatar: json['buyerAvatar']?.toString(),

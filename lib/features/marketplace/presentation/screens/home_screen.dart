@@ -689,7 +689,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 // Product Grid
                 postsAsync.when(
                   data: (firstPagePosts) {
-                    final posts = [...firstPagePosts, ..._extraPosts];
+                    final seenIds = <String>{};
+                    final posts = <MarketplaceProductModel>[];
+                    for (final item in [...firstPagePosts, ..._extraPosts]) {
+                      if (seenIds.add(item.id)) {
+                        posts.add(item);
+                      }
+                    }
                     if (posts.isEmpty) {
                       return SliverToBoxAdapter(
                         child: Container(
@@ -884,33 +890,47 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     Positioned(
                       top: 6,
                       left: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF0F766E),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.verified_rounded,
-                              size: 11,
-                              color: Colors.white,
-                            ),
-                            SizedBox(width: 3),
-                            Text(
-                              'Đã kiểm định',
-                              style: TextStyle(
+                      right: 6,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: product.isWithinInspectionCooldown
+                                ? const Color(0xFF0F766E)
+                                : const Color(0xFF475569),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.verified_rounded,
+                                size: 11,
                                 color: Colors.white,
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 3),
+                              Flexible(
+                                child: Text(
+                                  product.isWithinInspectionCooldown
+                                      ? (product.formattedInspectedDate != null
+                                            ? 'KĐ ${product.formattedInspectedDate}'
+                                            : 'Đã kiểm định')
+                                      : 'Đã KĐ (>60 ngày)',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

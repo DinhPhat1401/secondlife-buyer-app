@@ -33,6 +33,7 @@ class MarketplaceProductModel {
   final double? conditionScore;
   final String? conditionGrade;
   final String? tamperSealId;
+  final DateTime? inspectedAt;
 
   MarketplaceProductModel({
     required this.id,
@@ -67,6 +68,7 @@ class MarketplaceProductModel {
     this.conditionScore,
     this.conditionGrade,
     this.tamperSealId,
+    this.inspectedAt,
   });
 
   static int? _parseInt(dynamic raw) {
@@ -102,6 +104,11 @@ class MarketplaceProductModel {
       try {
         pubDate = DateTime.parse(json['publishedAt'].toString());
       } catch (_) {}
+    }
+
+    DateTime? inspectedDate;
+    if (json['inspectedAt'] != null) {
+      inspectedDate = DateTime.tryParse(json['inspectedAt'].toString())?.toLocal();
     }
 
     final inspectionStatus = _cleanString(json['inspectionStatus']);
@@ -143,13 +150,36 @@ class MarketplaceProductModel {
       conditionScore: _parseDouble(json['conditionScore']),
       conditionGrade: _cleanString(json['conditionGrade']),
       tamperSealId: _cleanString(json['tamperSealId']),
+      inspectedAt: inspectedDate,
     );
   }
+
+  bool get isSold => status.toUpperCase() == 'SOLD';
+
+  bool get isPaused => status.toUpperCase() == 'INACTIVE';
+
+  bool get isReturning => status.toUpperCase() == 'RETURNING';
 
   bool get isPreInspected =>
       isInspected ||
       inspectionPassed ||
       (tamperSealId != null && tamperSealId!.isNotEmpty);
+
+  DateTime? get reinspectionAvailableAt =>
+      inspectedAt?.add(const Duration(days: 60));
+
+  bool get isWithinInspectionCooldown {
+    if (!isPreInspected) return false;
+    if (inspectedAt == null) return true;
+    return DateTime.now().isBefore(inspectedAt!.add(const Duration(days: 60)));
+  }
+
+  bool get canRequestReinspection =>
+      !isPreInspected || (!isWithinInspectionCooldown && !isSold);
+
+  String? get formattedInspectedDate => inspectedAt != null
+      ? DateFormat('dd/MM/yyyy').format(inspectedAt!.toLocal())
+      : null;
 
   String get inspectionMethodLabel {
     switch (inspectionMethod?.toUpperCase()) {

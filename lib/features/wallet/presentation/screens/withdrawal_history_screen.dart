@@ -710,20 +710,24 @@ class _WithdrawalHistoryScreenState
                                   source: ImageSource.gallery,
                                   imageQuality: 82,
                                 );
-                                if (file == null) return;
+                                if (file == null || !ctx.mounted) return;
                                 setDialogState(() => uploading = true);
                                 try {
                                   final url = await ref
                                       .read(sellerWalletNotifierProvider.notifier)
                                       .uploadDisputeEvidenceImage(file.path);
+                                  if (!ctx.mounted) return;
                                   setDialogState(() => evidenceUrls.add(url));
                                 } catch (_) {
+                                  if (!ctx.mounted) return;
                                   setDialogState(() {
                                     descriptionError =
                                         'Không thể tải ảnh minh chứng lên. Vui lòng thử lại.';
                                   });
                                 } finally {
-                                  setDialogState(() => uploading = false);
+                                  if (ctx.mounted) {
+                                    setDialogState(() => uploading = false);
+                                  }
                                 }
                               },
                         icon: uploading
@@ -916,7 +920,7 @@ class _WithdrawalHistoryScreenState
                                   source: ImageSource.gallery,
                                   imageQuality: 82,
                                 );
-                                if (file == null) return;
+                                if (file == null || !ctx.mounted) return;
                                 setDialogState(() => uploading = true);
                                 try {
                                   final url = await ref
@@ -926,14 +930,18 @@ class _WithdrawalHistoryScreenState
                                         folder:
                                             'secondlife/withdrawals/exceptions',
                                       );
+                                  if (!ctx.mounted) return;
                                   setDialogState(() => evidenceUrls.add(url));
                                 } catch (_) {
+                                  if (!ctx.mounted) return;
                                   setDialogState(() {
                                     reasonError =
                                         'Không thể tải ảnh minh chứng lên.';
                                   });
                                 } finally {
-                                  setDialogState(() => uploading = false);
+                                  if (ctx.mounted) {
+                                    setDialogState(() => uploading = false);
+                                  }
                                 }
                               },
                         icon: uploading

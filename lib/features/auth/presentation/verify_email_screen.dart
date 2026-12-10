@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -32,6 +32,10 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
     _countdown = 60;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
       if (_countdown > 0) {
         setState(() => _countdown--);
       } else {
@@ -49,10 +53,10 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
 
   Future<void> _handleVerify() async {
     final otp = _otpController.text.trim();
-    if (otp.length < 6) {
+    if (!RegExp(r'^\d{6}$').hasMatch(otp)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Vui lòng nhập đủ 6 chữ số OTP'),
+          content: Text('Vui lòng nhập đúng 6 chữ số OTP'),
           backgroundColor: AppColors.error,
         ),
       );
@@ -61,6 +65,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
 
     setState(() => _isLoading = true);
     final success = await ref.read(authNotifierProvider.notifier).verifyEmailOtp(widget.email, otp);
+    if (!mounted) return;
     setState(() => _isLoading = false);
 
     if (success && mounted) {
@@ -114,7 +119,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
         title: const Text('Xác thực Email'),
       ),
       body: SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

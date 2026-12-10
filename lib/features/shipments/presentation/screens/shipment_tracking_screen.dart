@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:uuid/uuid.dart';
 import 'package:secondlife_app_buyer/core/theme/app_colors.dart';
 import 'package:secondlife_app_buyer/shared/widgets/sl_button.dart';
 import '../../data/shipment_repository.dart';
@@ -34,7 +36,10 @@ class _ShipmentTrackingScreenState
 
   Timer? _autoRefreshTimer;
   bool _isSyncingManual = false;
+  bool _isRebookingReturn = false;
   ShipmentTrackingBundle? _lastLoadedBundle;
+  final MapController _mapController = MapController();
+  LatLng? _lastMapCenter;
 
   final _currencyFormat = NumberFormat.currency(
     locale: 'vi_VN',
@@ -52,6 +57,7 @@ class _ShipmentTrackingScreenState
   @override
   void dispose() {
     _autoRefreshTimer?.cancel();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -107,6 +113,73 @@ class _ShipmentTrackingScreenState
     try {
       await ref.read(shipmentTrackingBundleProvider(widget.shipmentId).future);
     } catch (_) {}
+  }
+
+  Future<void> _handleRebookReturnShipment(ShipmentTrackingModel t) async {
+    final orderId = t.orderId?.trim();
+    if (_isRebookingReturn || orderId == null || orderId.isEmpty) return;
+
+    setState(() => _isRebookingReturn = true);
+    try {
+      final repo = ref.read(shipmentRepositoryProvider);
+      final newShipment = await repo.createOrderShipment(
+        orderId,
+        requestId: const Uuid().v4(),
+        leg: 'BUYER_TO_SELLER',
+      );
+      if (!mounted) return;
+      final st = newShipment.status.trim().toUpperCase();
+      if (st == 'CANCELLED' || st == 'CANCELED' || st == 'FAILED') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              (newShipment.lastError != null &&
+                      newShipment.lastError!.trim().isNotEmpty)
+                  ? newShipment.lastError!.trim()
+                  : 'Vận đơn hoàn chưa thể kết nối tài xế Lalamove. Vui lòng thử tạo lại.',
+            ),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+
+      ref.invalidate(orderShipmentsProvider(orderId));
+      final code = newShipment.trackingNumber.isNotEmpty
+          ? '#${newShipment.trackingNumber}'
+          : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Đã tạo lại vận đơn hoàn Lalamove $code thành công!'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      if (newShipment.shipmentId.isNotEmpty &&
+          newShipment.shipmentId != widget.shipmentId) {
+        context.pushReplacement(
+          '/shipments/tracking/${newShipment.shipmentId}',
+          extra: newShipment,
+        );
+      } else {
+        ref.invalidate(shipmentTrackingBundleProvider(widget.shipmentId));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Không thể tạo lại vận đơn hoàn: $e'),
+            backgroundColor: AppColors.error,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isRebookingReturn = false);
+      }
+    }
   }
 
   void _copyText(String text, String message) {
@@ -291,7 +364,7 @@ class _ShipmentTrackingScreenState
                   if (tracking.isCancelledOrInterrupted ||
                       tracking.status.toUpperCase() == 'PENDING_RETRY') ...[
                     const SizedBox(height: 14),
-                    _buildInterruptionBanner(tracking),
+                    _buildInterruptionBanner(tracking, bundle.events),
                   ],
                   if (tracking.pendingDeliveryProofLabel != null) ...[
                     const SizedBox(height: 14),
@@ -706,7 +779,7 @@ class _ShipmentTrackingScreenState
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  'Đối tác: Lalamove Delivery • Cập nhật lúc ${_timeOnlyFormat.format(fetchedAt)}',
+                  'Đối tác: Giao hàng Lalamove • Cập nhật lúc ${_timeOnlyFormat.format(fetchedAt)}',
                   style: const TextStyle(
                     fontSize: 11.5,
                     color: Color(0xFF64748B),
@@ -844,7 +917,11 @@ class _ShipmentTrackingScreenState
     );
   }
 
-  Widget _buildInterruptionBanner(ShipmentTrackingModel t) {
+  Widget _buildInterruptionBanner(
+    ShipmentTrackingModel t,
+    List<ShipmentTimelineEvent> events,
+  ) {
+    final canRebook = t.canBuyerRebookReturn(events);
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -884,6 +961,47 @@ class _ShipmentTrackingScreenState
               height: 1.4,
             ),
           ),
+          if (canRebook) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF4F46E5),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: _isRebookingReturn
+                    ? null
+                    : () => _handleRebookReturnShipment(t),
+                icon: _isRebookingReturn
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Icon(Icons.assignment_return_rounded, size: 17),
+                label: Text(
+                  _isRebookingReturn
+                      ? 'Đang tạo lại vận đơn hoàn...'
+                      : 'Tạo lại vận đơn hoàn',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -1209,25 +1327,37 @@ class _ShipmentTrackingScreenState
           ),
           SizedBox(
             height: 200,
-            child: FlutterMap(
-              options: MapOptions(
-                initialCenter: point,
-                initialZoom: 15,
-              ),
-              children: [
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.secondlife.app',
-                ),
-                MarkerLayer(
-                  markers: [
-                    Marker(
-                      point: point,
-                      width: 40,
-                      height: 40,
-                      child: Container(
-                        decoration: BoxDecoration(
+            child: Builder(
+              builder: (_) {
+                if (_lastMapCenter != point) {
+                  _lastMapCenter = point;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
+                    try {
+                      _mapController.move(point, 15);
+                    } catch (_) {}
+                  });
+                }
+                return FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: point,
+                    initialZoom: 15,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.secondlife.app',
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: point,
+                          width: 40,
+                          height: 40,
+                          child: Container(
+                            decoration: BoxDecoration(
                           color: const Color(0xFFEA580C),
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white, width: 2.5),
@@ -1248,7 +1378,9 @@ class _ShipmentTrackingScreenState
                     ),
                   ],
                 ),
-              ],
+                  ],
+                );
+              },
             ),
           ),
         ],

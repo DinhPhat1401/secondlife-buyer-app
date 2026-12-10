@@ -507,6 +507,28 @@ class ShipmentTrackingModel {
     return normalized == 'CENTER_TO_SELLER' || normalized == 'BUYER_TO_SELLER';
   }
 
+  /// True when a BUYER_TO_SELLER return shipment is eligible for Buyer rebooking.
+  bool canBuyerRebookReturn([List<ShipmentTimelineEvent> extraEvents = const []]) {
+    if (leg?.trim().toUpperCase() != 'BUYER_TO_SELLER') return false;
+    if (deliveredAt != null && deliveredAt!.trim().isNotEmpty) return false;
+    if (orderId == null || orderId!.trim().isEmpty) return false;
+    if (canRebook) return true;
+    final normStatus = status.trim().toUpperCase();
+    final normProvider = (providerStatus ?? '').trim().toUpperCase();
+    final isRebookableFailure = normStatus == 'FAILED' &&
+        (normProvider == 'REJECTED' || normProvider == 'EXPIRED');
+    if (!isRebookableFailure) return false;
+    final allEvents = [...timeline, ...extraEvents];
+    final hasPickedOrCompleted = allEvents.any((ev) {
+      final code = ev.normalizedCode;
+      return code == 'PICKED_UP' ||
+          code == 'PICKED' ||
+          code == 'COMPLETED' ||
+          code == 'DELIVERED';
+    });
+    return !hasPickedOrCompleted;
+  }
+
   String? get interruptionCode {
     const interrupted = {'CANCELED', 'CANCELLED', 'REJECTED', 'EXPIRED', 'FAILED'};
     final ps = (providerStatus ?? '').trim().toUpperCase();

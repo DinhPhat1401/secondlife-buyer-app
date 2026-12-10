@@ -78,6 +78,11 @@ class RouterNotifier extends ChangeNotifier {
     }
 
     if (isAuth && isLoggingIn) {
+      if (state.matchedLocation == '/register' &&
+          user != null &&
+          !user.emailVerified) {
+        return null;
+      }
       return (user?.isBuyer ?? false) ? '/home' : '/unauthorized';
     }
 

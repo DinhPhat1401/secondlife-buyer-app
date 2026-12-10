@@ -101,6 +101,8 @@ class OrderReturnInfo {
   final String? reportId;
   final String? shipmentId;
   final String? shipmentStatus;
+  final String? providerStatus;
+  final bool? canRebook;
   final String? orderCode;
   final DateTime? refundedAt;
 
@@ -109,6 +111,8 @@ class OrderReturnInfo {
     this.reportId,
     this.shipmentId,
     this.shipmentStatus,
+    this.providerStatus,
+    this.canRebook,
     this.orderCode,
     this.refundedAt,
   });
@@ -119,11 +123,70 @@ class OrderReturnInfo {
       reportId: json['reportId']?.toString(),
       shipmentId: json['shipmentId']?.toString(),
       shipmentStatus: json['shipmentStatus']?.toString(),
+      providerStatus: json['providerStatus']?.toString(),
+      canRebook: json['canRebook'] is bool ? json['canRebook'] as bool : null,
       orderCode: json['orderCode']?.toString(),
       refundedAt: json['refundedAt'] != null
           ? DateTime.tryParse(json['refundedAt'].toString())?.toLocal()
           : null,
     );
+  }
+
+  bool get needsReturnShipmentBooking {
+    if (refundedAt != null) return false;
+    final normStatus = shipmentStatus?.trim().toUpperCase() ?? '';
+    final normProvider = providerStatus?.trim().toUpperCase() ?? '';
+    if (shipmentId == null || shipmentId!.trim().isEmpty) return true;
+    if (normStatus == 'CANCELLED' || normStatus == 'CANCELED') return true;
+    if (canRebook == true) return true;
+    if (normStatus == 'FAILED' &&
+        (normProvider == 'REJECTED' || normProvider == 'EXPIRED') &&
+        canRebook != false) {
+      return true;
+    }
+    return false;
+  }
+
+  bool get canRebookReturn => needsReturnShipmentBooking;
+
+  bool get hasExistingShipment =>
+      shipmentId != null && shipmentId!.trim().isNotEmpty;
+
+  String get returnShipmentStatusLabel {
+    final normStatus = shipmentStatus?.trim().toUpperCase() ?? '';
+    final normProvider = providerStatus?.trim().toUpperCase() ?? '';
+    if (normStatus == 'FAILED') {
+      if (canRebookReturn && normProvider == 'EXPIRED') {
+        return 'Vận đơn hoàn hết hạn tìm tài xế · Chờ tạo lại';
+      }
+      if (canRebookReturn && normProvider == 'REJECTED') {
+        return 'Lalamove từ chối vận đơn hoàn · Chờ tạo lại';
+      }
+      return 'Vận đơn hoàn cần đối soát';
+    }
+    if (normStatus == 'CANCELLED' || normStatus == 'CANCELED') {
+      return 'Vận đơn hoàn đã hủy · Chờ tạo lại';
+    }
+    if (normStatus == 'DELIVERED' || normStatus == 'COMPLETED') {
+      return 'Đã hoàn hàng về người bán';
+    }
+    if (normStatus == 'PICKED' ||
+        normStatus == 'PICKED_UP' ||
+        normStatus == 'SHIPPED' ||
+        normStatus == 'IN_TRANSIT' ||
+        normStatus == 'DELIVERING') {
+      return 'Đang hoàn hàng về người bán';
+    }
+    if (normStatus == 'ASSIGNED' || normStatus == 'ON_GOING') {
+      return 'Tài xế đang đến lấy hàng hoàn';
+    }
+    if (normStatus == 'PENDING' ||
+        normStatus == 'CREATING' ||
+        normStatus == 'ASSIGNING_DRIVER' ||
+        normStatus == 'READY_TO_PICK') {
+      return 'Đang tìm tài xế hoàn hàng';
+    }
+    return 'Đang xử lý vận đơn hoàn';
   }
 }
 
@@ -374,13 +437,7 @@ class BuyerOrderModel {
     if (ret == null || ret.reportId == null || ret.reportId!.trim().isEmpty) {
       return false;
     }
-    if (ret.refundedAt != null) return false;
-    final retStatus = ret.shipmentStatus?.toUpperCase() ?? '';
-    return ret.shipmentId == null ||
-        ret.shipmentId!.trim().isEmpty ||
-        retStatus == 'CANCELLED' ||
-        retStatus == 'CANCELED' ||
-        retStatus == 'FAILED';
+    return ret.needsReturnShipmentBooking;
   }
 
   String get displayStatusLabel {

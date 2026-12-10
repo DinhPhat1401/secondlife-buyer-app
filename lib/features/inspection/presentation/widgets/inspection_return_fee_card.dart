@@ -109,6 +109,8 @@ class _InspectionReturnFeeCardState
     }
 
     final myShare = returnFee.buyer;
+    final collectedTopUp =
+        returnFee.returnTopUpCollected ?? widget.order.returnTopUpCollected;
     final hasDebt = myShare.outstanding > 0;
     final walletState = ref.watch(sellerWalletNotifierProvider);
     final walletBalance = walletState.wallet?.balance;
@@ -237,6 +239,14 @@ class _InspectionReturnFeeCardState
                       : 'Chờ xác nhận sau giao hàng',
                   const Color(0xFFB45309),
                 ),
+                if (collectedTopUp != null && collectedTopUp > 0) ...[
+                  const SizedBox(height: 4),
+                  _buildMetricRow(
+                    'Đã thu bổ sung cước hoàn:',
+                    _currencyFormat.format(collectedTopUp),
+                    const Color(0xFF047857),
+                  ),
+                ],
               ],
             ),
           ),

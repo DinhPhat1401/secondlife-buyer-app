@@ -940,85 +940,180 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
   ) {
     final reportId = order.orderReturn?.reportId;
     if (reportId == null || reportId.trim().isEmpty) return;
+    final isRebook = order.orderReturn?.hasExistingShipment == true;
+    String requestId = const Uuid().v4();
+    bool isSubmitting = false;
+    String? errorMessage;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.assignment_return_rounded, color: Color(0xFF4F46E5)),
-            SizedBox(width: 8),
-            Expanded(child: Text('Tạo Vận Đơn Hoàn Hàng • Lalamove')),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: Row(
             children: [
-              const Text(
-                'Khiếu nại trả hàng & hoàn tiền đã được phê duyệt. Hệ thống sẽ tạo mã vận đơn Lalamove chiều hoàn (Người mua → Người bán) theo đúng địa chỉ giao nhận đã lưu trên đơn.',
-                style: TextStyle(fontSize: 13, height: 1.4),
+              const Icon(
+                Icons.assignment_return_rounded,
+                color: Color(0xFF4F46E5),
               ),
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEEF2FF),
-                  borderRadius: BorderRadius.circular(8),
-                ),
+              const SizedBox(width: 8),
+              Expanded(
                 child: Text(
-                  'Điểm lấy hàng: ${order.deliveryAddress.isNotEmpty ? order.deliveryAddress : "Địa chỉ nhận hàng của bạn"}\nNgười nhận hoàn: ${order.sellerName}',
-                  style: const TextStyle(fontSize: 12, color: Color(0xFF3730A3)),
+                  isRebook
+                      ? 'Tạo lại vận đơn hoàn • Lalamove'
+                      : 'Tạo vận đơn hoàn • Lalamove',
                 ),
               ),
             ],
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Để sau'),
-          ),
-          ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF4F46E5),
-              foregroundColor: Colors.white,
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isRebook
+                      ? 'Chuyến hoàn trước đó bị gián đoạn. Hệ thống sẽ tạo vận đơn hoàn Lalamove mới (Người mua → Người bán) với mã yêu cầu mới.'
+                      : 'Khiếu nại trả hàng & hoàn tiền đã được phê duyệt. Hệ thống sẽ tạo mã vận đơn Lalamove chiều hoàn (Người mua → Người bán) theo đúng địa chỉ giao nhận đã lưu trên đơn.',
+                  style: const TextStyle(fontSize: 13, height: 1.4),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF2FF),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    'Điểm lấy hàng: ${order.deliveryAddress.isNotEmpty ? order.deliveryAddress : "Địa chỉ nhận hàng của bạn"}\nNgười nhận hoàn: ${order.sellerName}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF3730A3),
+                    ),
+                  ),
+                ),
+                if (errorMessage != null && errorMessage!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEF2F2),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: const Color(0xFFFECACA)),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.error_outline_rounded,
+                          size: 16,
+                          color: Color(0xFFB91C1C),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            errorMessage!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Color(0xFF991B1B),
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
             ),
-            icon: const Icon(Icons.local_shipping_outlined, size: 16),
-            label: const Text('Tạo Mã Vận Đơn'),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final shipment = await ref
-                  .read(buyerOrdersNotifierProvider.notifier)
-                  .createReturnShipment(order.id, reportId: reportId);
-              if (!context.mounted) return;
-              if (shipment != null) {
-                final code = shipment.trackingNumber.isNotEmpty
-                    ? '#${shipment.trackingNumber}'
-                    : '';
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      'Đã tạo vận đơn hoàn hàng Lalamove $code thành công!',
-                    ),
-                    backgroundColor: Colors.green,
-                  ),
-                );
-              } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ref.read(buyerOrdersNotifierProvider).errorMessage ??
-                          'Không tạo được vận đơn hoàn hàng.',
-                    ),
-                    backgroundColor: Colors.red,
-                  ),
-                );
-              }
-            },
           ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Để sau'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF4F46E5),
+                foregroundColor: Colors.white,
+              ),
+              icon: isSubmitting
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.local_shipping_outlined, size: 16),
+              label: Text(
+                isSubmitting
+                    ? 'Đang tạo...'
+                    : (isRebook || errorMessage != null
+                          ? 'Tạo lại vận đơn hoàn'
+                          : 'Tạo vận đơn hoàn'),
+              ),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      setDialogState(() {
+                        isSubmitting = true;
+                        errorMessage = null;
+                      });
+                      final shipment = await ref
+                          .read(buyerOrdersNotifierProvider.notifier)
+                          .createReturnShipment(
+                            order.id,
+                            reportId: reportId,
+                            requestId: requestId,
+                          );
+                      if (!ctx.mounted) return;
+                      if (shipment != null) {
+                        final st = shipment.status.trim().toUpperCase();
+                        if (st == 'CANCELLED' ||
+                            st == 'CANCELED' ||
+                            st == 'FAILED') {
+                          setDialogState(() {
+                            isSubmitting = false;
+                            requestId = const Uuid().v4();
+                            errorMessage =
+                                (shipment.lastError != null &&
+                                        shipment.lastError!.trim().isNotEmpty)
+                                    ? shipment.lastError!.trim()
+                                    : 'Vận đơn hoàn chưa thể kết nối tài xế Lalamove. Vui lòng thử tạo lại.';
+                          });
+                          return;
+                        }
+                        Navigator.pop(ctx);
+                        if (!context.mounted) return;
+                        final code = shipment.trackingNumber.isNotEmpty
+                            ? '#${shipment.trackingNumber}'
+                            : '';
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Đã tạo vận đơn hoàn hàng Lalamove $code thành công!',
+                            ),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                      } else {
+                        setDialogState(() {
+                          isSubmitting = false;
+                          requestId = const Uuid().v4();
+                          errorMessage =
+                              ref
+                                  .read(buyerOrdersNotifierProvider)
+                                  .errorMessage ??
+                              'Không tạo được vận đơn hoàn hàng. Vui lòng thử lại.';
+                        });
+                      }
+                    },
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1115,11 +1210,14 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
     bool isCounterMode = false;
     int counterBuyerFeePercent = order.buyerFeePercent ?? 50;
     final noteCtrl = TextEditingController();
+    String? rejectReasonError;
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
+        builder: (ctx, setDialogState) {
+          final trimmedLen = noteCtrl.text.trim().length;
+          return AlertDialog(
           title: const Row(
             children: [
               Icon(Icons.swap_horiz_rounded, color: Color(0xFFD97706)),
@@ -1231,8 +1329,8 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                           pct == 100
                               ? 'Bạn 100%'
                               : (pct == 0
-                                    ? 'Seller 100%'
-                                    : 'B $pct / S ${100 - pct}'),
+                                    ? 'Người bán 100%'
+                                    : 'Bạn $pct% / NB ${100 - pct}%'),
                           style: const TextStyle(fontSize: 11),
                         ),
                         selected: counterBuyerFeePercent == pct,
@@ -1267,13 +1365,24 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                 const SizedBox(height: 8),
                 TextField(
                   controller: noteCtrl,
+                  maxLength: 100,
+                  onChanged: (_) => setDialogState(() {
+                    if (rejectReasonError != null) {
+                      final len = noteCtrl.text.trim().length;
+                      if (len >= 10 && len <= 100) {
+                        rejectReasonError = null;
+                      }
+                    }
+                  }),
                   decoration: InputDecoration(
-                    labelText: 'Ghi chú phản hồi (tùy chọn)',
+                    labelText: 'Ghi chú / Lý do từ chối (10–100 ký tự nếu Từ chối)',
                     hintText: 'Nhập tin nhắn đến Người bán...',
                     hintStyle: TextStyle(
                       fontSize: 11,
                       color: Colors.grey.shade400,
                     ),
+                    counterText: '$trimmedLen/100 ký tự',
+                    errorText: rejectReasonError,
                     isDense: true,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(8),
@@ -1287,13 +1396,21 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
             TextButton(
               onPressed: () async {
                 final noteText = noteCtrl.text.trim();
+                if (noteText.length < 10 || noteText.length > 100) {
+                  setDialogState(() {
+                    rejectReasonError = noteText.length < 10
+                        ? 'Lý do từ chối cần từ 10 đến 100 ký tự (hiện có ${noteText.length}).'
+                        : 'Lý do từ chối không được vượt quá 100 ký tự.';
+                  });
+                  return;
+                }
                 Navigator.pop(ctx);
                 final ok = await ref
                     .read(inspectionSubmissionNotifierProvider.notifier)
                     .buyerRespondRequest(
                       order.id,
                       action: 'REJECT',
-                      note: noteText.isEmpty ? null : noteText,
+                      note: noteText,
                     );
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
@@ -1357,7 +1474,8 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
               child: Text(isCounterMode ? 'Gửi Đề Xuất Lại' : 'Đồng Ý Đề Xuất'),
             ),
           ],
-        ),
+        );
+        },
       ),
     ).whenComplete(noteCtrl.dispose);
   }
@@ -2066,21 +2184,25 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: order.isPassed
-                            ? const Color(0xFFDCFCE7)
-                            : const Color(0xFFFEE2E2),
+                        color: order.isFailed
+                            ? const Color(0xFFFEE2E2)
+                            : (order.isPassed
+                                  ? const Color(0xFFDCFCE7)
+                                  : const Color(0xFFF1F5F9)),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        order.isPassed
-                            ? 'ĐẠT CHUẨN'
-                            : (order.isFailed ? 'KHÔNG ĐẠT' : order.statusLabel),
+                        order.isFailed
+                            ? 'KHÔNG ĐẠT'
+                            : (order.isPassed ? 'ĐẠT CHUẨN' : order.statusLabel),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          color: order.isPassed
-                              ? const Color(0xFF166534)
-                              : const Color(0xFF991B1B),
+                          color: order.isFailed
+                              ? const Color(0xFF991B1B)
+                              : (order.isPassed
+                                    ? const Color(0xFF166534)
+                                    : const Color(0xFF334155)),
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -2577,10 +2699,20 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
       case 'IN_PROGRESS':
         if (!const {
           'SCHEDULED',
+          'DISPATCHED',
+          'DISPATCHING',
+          'ASSIGNED',
           'CONFIRMED_PENDING_DISPATCH',
           'SHIPPING_TO_CENTER',
           'AT_CENTER',
+          'RECEIVED_AT_CENTER',
+          'ARRIVED_AT_CENTER',
+          'AWAITING_INSPECTION',
+          'WAITING_INSPECTION',
           'INSPECTING',
+          'DELIVERING_TO_BUYER',
+          'PENDING_FINAL_PAYMENT',
+          'AWAITING_FINAL_PAYMENT',
         }.contains(status)) {
           return false;
         }
@@ -2592,9 +2724,22 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
         if (status != 'COMPLETED') return false;
         break;
       case 'FAILED_CANCELLED':
-        if (status != 'FAILED' &&
-            status != 'CANCELLED' &&
-            status != 'PAYMENT_EXPIRED') {
+        if (!const {
+          'FAILED',
+          'CANCELLED',
+          'CANCELED',
+          'PAYMENT_EXPIRED',
+          'EXPIRED',
+          'FINAL_PAYMENT_EXPIRED',
+          'BUYER_REJECTED',
+          'REJECTED_BY_BUYER',
+          'SELLER_REJECTED',
+          'REJECTED_BY_SELLER',
+          'RETURNING_TO_SELLER',
+          'RETURNED_TO_SELLER',
+          'RETURNED',
+          'REFUNDED',
+        }.contains(status)) {
           return false;
         }
         break;
@@ -3427,7 +3572,7 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                       order.orderReturn!.shipmentStatus!.isNotEmpty) ...[
                     const SizedBox(height: 3),
                     Text(
-                      'Trạng thái chuyến hoàn: ${mapShipmentStatusTitle(order.orderReturn!.shipmentStatus) ?? order.orderReturn!.shipmentStatus!}',
+                      'Trạng thái chuyến hoàn: ${order.orderReturn!.returnShipmentStatusLabel}',
                       style: const TextStyle(
                         fontSize: 11,
                         color: Color(0xFF4338CA),
@@ -3631,11 +3776,16 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
               if (order.canCreateReturnShipment)
                 ElevatedButton.icon(
                   icon: const Icon(Icons.assignment_return_rounded, size: 16),
-                  label: const Text(
-                    'Tạo Vận Đơn Hoàn Hàng',
+                  label: Text(
+                    order.orderReturn?.hasExistingShipment == true
+                        ? 'Tạo lại vận đơn hoàn'
+                        : 'Tạo vận đơn hoàn',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   style: ElevatedButton.styleFrom(
                     minimumSize: const Size(double.infinity, 40),
@@ -3841,10 +3991,12 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
         break;
     }
 
+    final isInspFailed = order.isFailed;
+    final isInspPassed = !isInspFailed && order.isPassed;
     final needsFeePayment =
         order.isWaitingFeePayment && order.buyerPaidAt == null;
     final isPassedAndPendingFinal =
-        order.isPassed && order.finalPaymentPaidAt == null;
+        isInspPassed && order.finalPaymentPaidAt == null;
     final isWaitingBuyer = order.isWaitingBuyerApproval;
     final feePaymentExpired =
         order.paymentDeadline?.isBefore(DateTime.now()) ?? false;
@@ -4007,14 +4159,15 @@ class _BuyerOrdersScreenState extends ConsumerState<BuyerOrdersScreen>
                     ),
                   ],
                 ),
-                Text(
-                  'Cọc KĐ bạn chịu: ${_currencyFormat.format(order.buyerFeeShare)}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.black87,
+                if (!order.isCancelled)
+                  Text(
+                    'Cọc KĐ bạn chịu: ${_currencyFormat.format(order.buyerFeeShare)}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
                   ),
-                ),
               ],
             ),
           ),

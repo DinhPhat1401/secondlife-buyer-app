@@ -183,8 +183,8 @@ class _InspectionProposalComposerDialogState
                       pct == 100
                           ? 'Bạn 100%'
                           : (pct == 0
-                                ? 'Seller 100%'
-                                : 'Bạn $pct / S ${100 - pct}'),
+                                ? 'Người bán 100%'
+                                : 'Bạn $pct% / NB ${100 - pct}%'),
                       style: const TextStyle(fontSize: 11),
                     ),
                     selected: _buyerFeePercent == pct,

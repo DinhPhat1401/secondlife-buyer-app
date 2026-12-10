@@ -29,12 +29,14 @@ class SlButton extends StatelessWidget {
 
     Widget childWidget;
     if (isLoading) {
-      childWidget = const SizedBox(
+      final spinnerColor =
+          type == SlButtonType.primary ? Colors.white : AppColors.primary;
+      childWidget = SizedBox(
         width: 22,
         height: 22,
         child: CircularProgressIndicator(
           strokeWidth: 2.2,
-          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+          valueColor: AlwaysStoppedAnimation<Color>(spinnerColor),
         ),
       );
     } else if (icon != null) {
@@ -44,11 +46,21 @@ class SlButton extends StatelessWidget {
         children: [
           icon!,
           const SizedBox(width: 8),
-          Text(text),
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       );
     } else {
-      childWidget = Text(text);
+      childWidget = Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
     }
 
     final buttonChild = SizedBox(

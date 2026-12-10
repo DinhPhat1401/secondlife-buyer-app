@@ -12,7 +12,9 @@ class PolicyLabels {
       case 'PRIVACY_POLICY':
         return 'Chính sách bảo mật';
       default:
-        return type;
+        return RegExp(r'^[A-Z0-9_]+$').hasMatch(type.trim())
+            ? 'Chính sách hệ thống'
+            : type;
     }
   }
 
@@ -31,7 +33,9 @@ class PolicyLabels {
       case 'STAFF':
         return 'Nhân viên vận hành';
       default:
-        return audience;
+        return RegExp(r'^[A-Z0-9_]+$').hasMatch(audience.trim())
+            ? 'Người dùng hệ thống'
+            : audience;
     }
   }
 
@@ -48,7 +52,9 @@ class PolicyLabels {
       case 'DRAFT':
         return 'Bản nháp';
       default:
-        return status;
+        return RegExp(r'^[A-Z0-9_]+$').hasMatch(status.trim())
+            ? 'Đang cập nhật'
+            : status;
     }
   }
 }

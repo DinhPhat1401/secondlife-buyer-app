@@ -8,6 +8,12 @@ final userReportRepositoryProvider = Provider<UserReportRepository>((ref) {
   return UserReportRepository(ref.watch(apiClientProvider));
 });
 
-final buyerReportsProvider = FutureProvider<List<UserReportModel>>((ref) async {
+final buyerReportsProvider = FutureProvider.autoDispose<List<UserReportModel>>((
+  ref,
+) async {
+  final userId = ref.watch(authNotifierProvider.select((s) => s.user?.id));
+  if (userId == null || userId.isEmpty) {
+    return const [];
+  }
   return ref.watch(userReportRepositoryProvider).getMine();
 });

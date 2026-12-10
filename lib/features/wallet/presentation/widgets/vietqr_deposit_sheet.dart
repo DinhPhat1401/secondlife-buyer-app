@@ -47,6 +47,9 @@ class _VietQrDepositSheetState extends ConsumerState<VietQrDepositSheet> {
     if (_depositInfo != null) {
       _remainingTime = _resolveInitialRemaining(_depositInfo);
       _startCountdown(resetDuration: false);
+      if (!_isExpired) {
+        _startPolling();
+      }
     }
   }
 
@@ -536,24 +539,25 @@ class _VietQrDepositSheetState extends ConsumerState<VietQrDepositSheet> {
                   ),
 
                   const SizedBox(height: 14),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.green),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Đang lắng nghe SePay tự động nạp tiền...',
-                          style: TextStyle(fontSize: 12, color: Colors.green.shade800, fontWeight: FontWeight.w500),
-                          overflow: TextOverflow.ellipsis,
+                  if (!_isExpired)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.green),
                         ),
-                      ),
-                    ],
-                  ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            'Đang lắng nghe SePay tự động nạp tiền...',
+                            style: TextStyle(fontSize: 12, color: Colors.green.shade800, fontWeight: FontWeight.w500),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
                   const SizedBox(height: 12),
 
                   ElevatedButton(

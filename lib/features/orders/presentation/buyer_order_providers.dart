@@ -213,13 +213,18 @@ class BuyerOrdersNotifier extends Notifier<BuyerOrdersState> {
   Future<ShipmentTrackingModel?> createReturnShipment(
     String orderId, {
     required String reportId,
+    String? requestId,
   }) async {
     try {
+      final effectiveRequestId =
+          (requestId != null && requestId.trim().isNotEmpty)
+              ? requestId.trim()
+              : const Uuid().v4();
       final shipment = await ref
           .read(shipmentRepositoryProvider)
           .createOrderShipment(
             orderId,
-            requestId: const Uuid().v4(),
+            requestId: effectiveRequestId,
             leg: 'BUYER_TO_SELLER',
             reportId: reportId,
           );

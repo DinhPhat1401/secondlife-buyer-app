@@ -96,16 +96,61 @@ class NotificationModel {
   factory NotificationModel.fromJson(Map<String, dynamic> json) {
     return NotificationModel(
       id: json['id']?.toString() ?? '',
-      title: (json['title'] ?? 'Thông báo mới').toString(),
-      body: (json['message'] ?? json['body'] ?? json['content'] ?? '').toString(),
+      title: formatVndAmountsInText(
+        (json['title'] ?? 'Thông báo mới').toString(),
+      ),
+      body: formatVndAmountsInText(
+        (json['message'] ?? json['body'] ?? json['content'] ?? '').toString(),
+      ),
       type: NotificationType.fromCode(json['type']?.toString() ?? json['notificationType']?.toString()),
       isRead: json['isRead'] == true || json['read'] == true,
       referenceId: json['referenceId']?.toString(),
       referenceType: json['referenceType']?.toString(),
       targetUrl: (json['actionUrl'] ?? json['targetUrl'] ?? json['deepLink'])?.toString(),
       createdAt: json['createdAt'] != null
-          ? DateTime.tryParse(json['createdAt'].toString()) ?? DateTime.now()
+          ? (DateTime.tryParse(json['createdAt'].toString())?.toLocal() ??
+                DateTime.now())
           : DateTime.now(),
     );
   }
+}
+
+final RegExp _vndAmountInTextPattern = RegExp(
+  r'([+-]?)(\d[\d,.]*)(?=\s*(?:VND|VNĐ|vnd|vnđ|đ(?![a-zA-ZÀ-ỹ])))',
+);
+final RegExp _viFormattedIntPattern = RegExp(r'^\d{1,3}(?:\.\d{3})+$');
+final RegExp _viFormattedDecPattern = RegExp(r'^\d{1,3}(?:\.\d{3})+,\d+$');
+final RegExp _rawOrUsNumberPattern = RegExp(r'^\d+(?:,\d{3})*(?:\.\d+)?$');
+final RegExp _thousandsGroupPattern = RegExp(r'\B(?=(\d{3})+(?!\d))');
+
+String formatVndAmountsInText(String text) {
+  if (text.isEmpty) return text;
+  return text.replaceAllMapped(_vndAmountInTextPattern, (match) {
+    final sign = match.group(1) ?? '';
+    final rawNum = match.group(2) ?? '';
+    if (rawNum.isEmpty) return match.group(0) ?? '';
+
+    if (_viFormattedIntPattern.hasMatch(rawNum)) {
+      return '$sign$rawNum';
+    }
+    if (_viFormattedDecPattern.hasMatch(rawNum)) {
+      final parts = rawNum.split(',');
+      final trimmedDec = parts[1].replaceFirst(RegExp(r'0+$'), '');
+      return trimmedDec.isNotEmpty
+          ? '$sign${parts[0]},$trimmedDec'
+          : '$sign${parts[0]}';
+    }
+    if (_rawOrUsNumberPattern.hasMatch(rawNum)) {
+      final cleaned = rawNum.replaceAll(',', '');
+      final parts = cleaned.split('.');
+      final intPart = parts[0];
+      final decPart = parts.length > 1 ? parts[1] : '';
+      final formattedInt = intPart.replaceAll(_thousandsGroupPattern, '.');
+      final trimmedDec = decPart.replaceFirst(RegExp(r'0+$'), '');
+      return trimmedDec.isNotEmpty
+          ? '$sign$formattedInt,$trimmedDec'
+          : '$sign$formattedInt';
+    }
+    return match.group(0) ?? '';
+  });
 }

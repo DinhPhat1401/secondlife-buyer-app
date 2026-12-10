@@ -25,9 +25,7 @@ class OrderReviewRepository {
       return null;
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) return null;
-      return null;
-    } catch (_) {
-      return null;
+      rethrow;
     }
   }
 

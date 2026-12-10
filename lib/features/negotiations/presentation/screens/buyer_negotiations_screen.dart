@@ -85,7 +85,10 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
 
     final filtered = state.negotiations.where((item) {
       if (_activeFilter == 'ALL') return true;
-      return item.status.toUpperCase() == _activeFilter;
+      final effectiveStatus = item.isEffectivelyExpired
+          ? 'EXPIRED'
+          : item.status.toUpperCase();
+      return effectiveStatus == _activeFilter;
     }).toList();
 
     if (filtered.isEmpty) {
@@ -233,7 +236,7 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
                 ),
               ),
               const SizedBox(width: 8),
-              _buildStatusBadge(n.status),
+              _buildStatusBadge(n.isEffectivelyExpired ? 'EXPIRED' : n.status),
             ],
           ),
 
