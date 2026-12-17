@@ -48,6 +48,30 @@ class InspectionRepository {
     }
   }
 
+  /// GET /api/v1/inspection/posts/{postId}/proposal-context
+  Future<InspectionProposalContextModel> getProposalContext(
+    String postId,
+  ) async {
+    try {
+      final response = await _client.get<dynamic>(
+        ApiEndpoints.inspectionProposalContext(postId),
+      );
+      final raw = response.data;
+      final map = (raw is Map<String, dynamic> && raw['data'] is Map)
+          ? Map<String, dynamic>.from(raw['data'] as Map)
+          : (raw is Map
+              ? Map<String, dynamic>.from(raw)
+              : <String, dynamic>{});
+      return InspectionProposalContextModel.fromJson(map);
+    } on DioException catch (e) {
+      throw AppException.fromDioError(e);
+    } catch (e) {
+      throw AppException(
+        message: 'Không thể kiểm tra ngữ cảnh kiểm định: $e',
+      );
+    }
+  }
+
   /// POST /api/v1/inspection/quote
   Future<InspectionQuoteModel> getQuote({
     required String postId,

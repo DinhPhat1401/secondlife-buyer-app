@@ -364,14 +364,12 @@ class _DeliveryAddressPickerScreenState
                   children: [
                     TileLayer(
                       urlTemplate:
-                          'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
-                      subdomains: const ['a', 'b', 'c'],
-                      userAgentPackageName:
-                          'com.secondlife.secondlife_app_buyer',
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.secondlife.app',
                       tileProvider: NetworkTileProvider(
                         headers: {
                           'User-Agent':
-                              'SecondLifeBuyerApp/1.0 (com.secondlife.secondlife_app_buyer)',
+                              'SecondLifeBuyerApp/1.0 (com.secondlife.app)',
                         },
                       ),
                     ),

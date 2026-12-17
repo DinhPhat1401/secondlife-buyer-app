@@ -31,6 +31,46 @@ enum InspectionFeePayer {
   }
 }
 
+class InspectionProposalContextModel {
+  final String postId;
+  final int otherPendingProposalsCount;
+  final int buyerActiveInspectionCount;
+  final int maxActiveBuyerInspectionRequests;
+  final bool buyerAlreadyProposedOnPost;
+  final bool inspectionSupported;
+  final String? itemName;
+
+  const InspectionProposalContextModel({
+    required this.postId,
+    required this.otherPendingProposalsCount,
+    required this.buyerActiveInspectionCount,
+    required this.maxActiveBuyerInspectionRequests,
+    required this.buyerAlreadyProposedOnPost,
+    required this.inspectionSupported,
+    this.itemName,
+  });
+
+  factory InspectionProposalContextModel.fromJson(Map<String, dynamic> json) {
+    int readInt(String key, int fallback) {
+      final raw = json[key];
+      if (raw is num) return raw.toInt();
+      if (raw is String) return int.tryParse(raw) ?? fallback;
+      return fallback;
+    }
+
+    return InspectionProposalContextModel(
+      postId: (json['postId'] ?? '').toString(),
+      otherPendingProposalsCount: readInt('otherPendingProposalsCount', 0),
+      buyerActiveInspectionCount: readInt('buyerActiveInspectionCount', 0),
+      maxActiveBuyerInspectionRequests:
+          readInt('maxActiveBuyerInspectionRequests', 0),
+      buyerAlreadyProposedOnPost: json['buyerAlreadyProposedOnPost'] == true,
+      inspectionSupported: json['inspectionSupported'] != false,
+      itemName: json['itemName']?.toString(),
+    );
+  }
+}
+
 class InspectionCenterModel {
   final String id;
   final String name;

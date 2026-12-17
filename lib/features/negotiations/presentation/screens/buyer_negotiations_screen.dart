@@ -449,7 +449,7 @@ class _BuyerNegotiationsScreenState extends ConsumerState<BuyerNegotiationsScree
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Người bán đã đồng ý! Bạn có thể đặt mua sản phẩm với mức giá này ngay bây giờ.',
+                      'Chưa giữ hàng · Ai thanh toán trước được hàng. Người bán đã đồng ý mức giá này, bạn có thể đặt mua ngay bây giờ.',
                       style: TextStyle(fontSize: 12, color: AppColors.success, fontWeight: FontWeight.w600),
                     ),
                   ),

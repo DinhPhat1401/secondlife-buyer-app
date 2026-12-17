@@ -189,7 +189,7 @@ class _WithdrawalRequestSheetState
                     const SizedBox(height: 6),
                     _summaryRow(
                       'Ngân hàng nhận tiền:',
-                      '$_bankName (${_selectedBank.apiBankCode})',
+                      _bankName,
                     ),
                     const SizedBox(height: 6),
                     _summaryRow(
@@ -647,7 +647,7 @@ class _WithdrawalRequestSheetState
                         const SizedBox(height: 6),
                         if (_hasValidBankData) ...[
                           Text(
-                            '$_bankName (${_selectedBank.code})',
+                            _bankName,
                             style: const TextStyle(
                               fontSize: 13.5,
                               fontWeight: FontWeight.bold,

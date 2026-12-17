@@ -300,19 +300,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 children: [
                   ActionChip(
                     avatar: const Icon(
-                      Icons.flash_on,
+                      Icons.cloud_done_outlined,
                       size: 14,
                       color: AppColors.primary,
                     ),
                     label: const Text(
-                      'Ngrok Tunnel',
+                      'Render Deploy (Mặc định)',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    onPressed: () => controller.text =
-                        'https://clinking-slicing-visibly.ngrok-free.dev',
+                    onPressed: () =>
+                        controller.text = AppConfig.defaultProductionUrl,
+                  ),
+                  ActionChip(
+                    avatar: const Icon(
+                      Icons.flash_on,
+                      size: 14,
+                      color: AppColors.textSecondary,
+                    ),
+                    label: const Text(
+                      'Ngrok (Dự phòng)',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onPressed: () =>
+                        controller.text = AppConfig.fallbackNgrokUrl,
                   ),
                   ActionChip(
                     avatar: const Icon(
@@ -325,19 +338,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       style: TextStyle(fontSize: 12),
                     ),
                     onPressed: () => controller.text = 'http://127.0.0.1:8080',
-                  ),
-                  ActionChip(
-                    avatar: const Icon(
-                      Icons.wifi,
-                      size: 14,
-                      color: AppColors.textSecondary,
-                    ),
-                    label: const Text(
-                      'Wi-Fi PC (172.16.30.181)',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    onPressed: () =>
-                        controller.text = 'http://172.16.30.181:8080',
                   ),
                   ActionChip(
                     avatar: const Icon(
@@ -366,7 +366,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 final url = controller.text.trim();
                 if (url.isNotEmpty) {
                   await AppConfig.setCustomBaseUrl(url);
-                  ref.invalidate(apiClientProvider);
+                  ref.read(apiClientProvider).updateBaseUrl(AppConfig.baseUrl);
                   if (dialogCtx.mounted) {
                     Navigator.pop(dialogCtx);
                   }
@@ -389,9 +389,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         );
       },
     ).whenComplete(() {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        controller.dispose();
-      });
+      Future<void>.delayed(
+        const Duration(milliseconds: 300),
+        controller.dispose,
+      );
     });
   }
 
@@ -416,7 +417,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   Column(
                     children: [
                       GestureDetector(
-                        onLongPress: kDebugMode ? _showServerUrlDialog : null,
+                        onLongPress: _showServerUrlDialog,
                         child: Container(
                           width: 96,
                           height: 96,

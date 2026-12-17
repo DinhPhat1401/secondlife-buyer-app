@@ -25,6 +25,7 @@ class ApiEndpoints {
 
   // User Profile
   static const String userMe = '/api/v1/users/me';
+  static const String buyerTrustStatus = '/api/v1/buyer/trust-status';
 
   // Seller Onboarding
   static const String sellerOnboardingMe = '/api/v1/seller-onboarding/me';
@@ -150,6 +151,8 @@ class ApiEndpoints {
   // Inspection & Tamper Seal
   static const String inspectionCenters = '/api/v1/inspection/centers';
   static const String inspectionQuote = '/api/v1/inspection/quote';
+  static String inspectionProposalContext(String postId) =>
+      '/api/v1/inspection/posts/$postId/proposal-context';
   static const String inspectionRequests = '/api/v1/inspection/requests';
   static const String inspectionMySellerOrders =
       '/api/v1/inspection/my-seller-orders';

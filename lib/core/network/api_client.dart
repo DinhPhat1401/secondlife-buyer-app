@@ -37,6 +37,10 @@ class ApiClient {
     dio.interceptors.add(_createAuthInterceptor());
   }
 
+  void updateBaseUrl(String baseUrl) {
+    dio.options.baseUrl = baseUrl;
+  }
+
   /// Creates an independent Dio without the auth queue interceptor so token
   /// refresh and post-refresh retries can never deadlock `QueuedInterceptorsWrapper`.
   Dio _createBareDio() {

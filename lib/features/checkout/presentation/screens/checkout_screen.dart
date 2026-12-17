@@ -14,6 +14,9 @@ import '../checkout_providers.dart';
 import '../../../negotiations/presentation/negotiation_providers.dart';
 import '../../../inspection/domain/inspection_models.dart';
 import '../../../inspection/presentation/inspection_providers.dart';
+import '../../../trust/domain/buyer_trust_models.dart';
+import '../../../trust/presentation/buyer_trust_providers.dart';
+import '../../../trust/presentation/widgets/buyer_trust_status_banner.dart';
 
 class CheckoutScreen extends ConsumerStatefulWidget {
   final String postId;
@@ -1828,12 +1831,36 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         ),
         const SizedBox(height: 12),
 
-        // Payment Methods Card
-        _buildPaymentMethodPicker(
-          walletBalance: walletBalance,
-          requiredAmount: total,
-          hasEnoughBalance: hasEnoughBalance,
-          currencyFormatter: currencyFormatter,
+        // Buyer Trust & Anti-Spam Status Banner (1:1 parity with Web FE)
+        Builder(
+          builder: (context) {
+            final trustStatus = ref.watch(buyerTrustStatusProvider).asData?.value;
+            if (trustStatus != null &&
+                trustStatus.isVietQrBlocked &&
+                _selectedPaymentMethod == 'BANK_TRANSFER') {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted && _selectedPaymentMethod == 'BANK_TRANSFER') {
+                  setState(() => _selectedPaymentMethod = 'WALLET');
+                }
+              });
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (trustStatus != null) ...[
+                  BuyerTrustStatusBanner(status: trustStatus),
+                  const SizedBox(height: 12),
+                ],
+                _buildPaymentMethodPicker(
+                  walletBalance: walletBalance,
+                  requiredAmount: total,
+                  hasEnoughBalance: hasEnoughBalance,
+                  currencyFormatter: currencyFormatter,
+                  trustStatus: trustStatus,
+                ),
+              ],
+            );
+          },
         ),
         const SizedBox(height: 24),
 
@@ -2364,7 +2391,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
     required double requiredAmount,
     required bool hasEnoughBalance,
     required NumberFormat currencyFormatter,
+    BuyerTrustStatusModel? trustStatus,
   }) {
+    final isVietQrBlocked = trustStatus?.isVietQrBlocked ?? false;
+    final vietQrBlockReason = trustStatus?.vietQrBlockReason ?? '';
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -2382,99 +2412,126 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
           const SizedBox(height: 12),
 
           // Direct Bank Transfer via SePay
-          InkWell(
-            onTap: () {
-              ref.read(checkoutNotifierProvider.notifier).clearError();
-              setState(() => _selectedPaymentMethod = 'BANK_TRANSFER');
-            },
-            borderRadius: BorderRadius.circular(10),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: _selectedPaymentMethod == 'BANK_TRANSFER'
-                    ? AppColors.primary.withValues(alpha: 0.05)
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: _selectedPaymentMethod == 'BANK_TRANSFER'
-                      ? AppColors.primary
-                      : Colors.grey.shade300,
-                  width: _selectedPaymentMethod == 'BANK_TRANSFER' ? 1.5 : 1,
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Radio<String>(
-                    value: 'BANK_TRANSFER',
-                    groupValue: _selectedPaymentMethod,
-                    activeColor: AppColors.primary,
-                    onChanged: (val) {
+          Opacity(
+            opacity: isVietQrBlocked ? 0.65 : 1.0,
+            child: InkWell(
+              onTap: isVietQrBlocked
+                  ? null
+                  : () {
                       ref.read(checkoutNotifierProvider.notifier).clearError();
-                      setState(() => _selectedPaymentMethod = val!);
+                      setState(() => _selectedPaymentMethod = 'BANK_TRANSFER');
                     },
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: isVietQrBlocked
+                      ? const Color(0xFFF1F5F9)
+                      : _selectedPaymentMethod == 'BANK_TRANSFER'
+                          ? AppColors.primary.withValues(alpha: 0.05)
+                          : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: !isVietQrBlocked &&
+                            _selectedPaymentMethod == 'BANK_TRANSFER'
+                        ? AppColors.primary
+                        : Colors.grey.shade300,
+                    width: !isVietQrBlocked &&
+                            _selectedPaymentMethod == 'BANK_TRANSFER'
+                        ? 1.5
+                        : 1,
                   ),
-                  const SizedBox(width: 4),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: const [
-                                Icon(
-                                  Icons.qr_code_2_rounded,
-                                  color: AppColors.primary,
-                                  size: 18,
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Radio<String>(
+                      value: 'BANK_TRANSFER',
+                      groupValue: _selectedPaymentMethod,
+                      activeColor: AppColors.primary,
+                      onChanged: isVietQrBlocked
+                          ? null
+                          : (val) {
+                              ref
+                                  .read(checkoutNotifierProvider.notifier)
+                                  .clearError();
+                              setState(() => _selectedPaymentMethod = val!);
+                            },
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 6,
+                            runSpacing: 4,
+                            children: [
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.qr_code_2_rounded,
+                                    color: isVietQrBlocked
+                                        ? Colors.grey
+                                        : AppColors.primary,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  const Text(
+                                    'Chuyển khoản VietQR',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
                                 ),
-                                SizedBox(width: 5),
-                                Text(
-                                  'Chuyển khoản VietQR',
+                                decoration: BoxDecoration(
+                                  color: isVietQrBlocked
+                                      ? const Color(0xFFFFE4E6)
+                                      : const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  isVietQrBlocked
+                                      ? 'Tạm khóa'
+                                      : 'Tự động 24/7',
                                   style: TextStyle(
+                                    fontSize: 10,
                                     fontWeight: FontWeight.bold,
-                                    fontSize: 13,
+                                    color: isVietQrBlocked
+                                        ? const Color(0xFF9F1239)
+                                        : const Color(0xFF92400E),
                                   ),
                                 ),
-                              ],
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
                               ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Text(
-                                'Tự động 24/7',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF92400E),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Quét mã QR qua app ngân hàng, hệ thống tự động xác thực trong 15-30 giây.',
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: Colors.grey,
-                            height: 1.3,
+                            ],
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 4),
+                          Text(
+                            isVietQrBlocked
+                                ? vietQrBlockReason
+                                : 'Quét mã QR qua app ngân hàng, hệ thống tự động xác thực trong 15-30 giây.',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isVietQrBlocked
+                                  ? const Color(0xFFBE123C)
+                                  : Colors.grey,
+                              height: 1.3,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

@@ -15,6 +15,8 @@ import '../../../inspection/domain/inspection_models.dart';
 import '../../../inspection/presentation/inspection_providers.dart';
 import '../../../marketplace/presentation/marketplace_providers.dart';
 import '../widgets/inspection_proposal_composer_dialog.dart';
+import '../../../trust/presentation/buyer_trust_providers.dart';
+import '../../../trust/presentation/widgets/buyer_trust_status_banner.dart';
 
 class ChatConversationScreen extends ConsumerStatefulWidget {
   final String roomId;
@@ -252,6 +254,90 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
   Future<void> _openInspectionProposal(InspectionProposalDraft draft) async {
     if (_didOpenInspectionDraft || !mounted) return;
     _didOpenInspectionDraft = true;
+
+    try {
+      final proposalContext = await ref
+          .read(inspectionRepositoryProvider)
+          .getProposalContext(draft.request.postId);
+      if (!mounted) {
+        _didOpenInspectionDraft = false;
+        return;
+      }
+      if (!proposalContext.inspectionSupported) {
+        final itemLabel = (proposalContext.itemName?.trim().isNotEmpty ?? false)
+            ? proposalContext.itemName!.trim()
+            : 'này';
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Không hỗ trợ kiểm định'),
+            content: Text(
+              'Loại sản phẩm "$itemLabel" không áp dụng kiểm định kỹ thuật. Bạn có thể trao đổi và mua trực tiếp qua ví bảo vệ Escrow.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Đã hiểu'),
+              ),
+            ],
+          ),
+        );
+        _didOpenInspectionDraft = false;
+        return;
+      }
+      if (proposalContext.buyerAlreadyProposedOnPost) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Đã có đề xuất kiểm định'),
+            content: const Text(
+              'Bạn đã gửi đề xuất kiểm định đang chờ xử lý cho sản phẩm này. Vui lòng chờ phản hồi hoặc hoàn tất/hủy đề xuất hiện tại.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Đã hiểu'),
+              ),
+            ],
+          ),
+        );
+        _didOpenInspectionDraft = false;
+        return;
+      }
+      if (proposalContext.otherPendingProposalsCount > 0) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Đang có yêu cầu kiểm định khác'),
+            content: Text(
+              'Sản phẩm này hiện đang có ${proposalContext.otherPendingProposalsCount} yêu cầu kiểm định khác đang thương lượng với người bán. Ai hoàn tất đóng phí kiểm định vào Escrow trước sẽ được giữ hàng và các đề xuất khác sẽ tự động hủy. Bạn vẫn muốn tiếp tục gửi đề xuất chứ?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(false),
+                child: const Text('Quay lại'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.of(ctx).pop(true),
+                child: const Text('Vẫn tiếp tục'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed != true) {
+          _didOpenInspectionDraft = false;
+          return;
+        }
+      }
+    } catch (_) {
+      // Non-blocking pre-check: BE vẫn kiểm soát khi submit đề xuất
+    }
+
+    if (!mounted) {
+      _didOpenInspectionDraft = false;
+      return;
+    }
+
     final order = await showDialog<InspectionOrderModel>(
       context: context,
       barrierDismissible: false,
@@ -735,6 +821,22 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                 ],
               ),
             ),
+          Consumer(
+            builder: (context, ref, _) {
+              final trustStatus =
+                  ref.watch(buyerTrustStatusProvider).asData?.value;
+              if (trustStatus == null || !trustStatus.cooldownActive) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: BuyerTrustStatusBanner(
+                  status: trustStatus,
+                  compact: true,
+                ),
+              );
+            },
+          ),
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -1481,8 +1583,8 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
           'Bạn đã đặt mua sản phẩm thành công theo mức giá thương lượng này.';
     } else if (isAccepted) {
       bodyText = isSellerOffer
-          ? 'Bạn đã đồng ý mức giá người bán đề xuất. Bạn có thể đặt mua qua Escrow.'
-          : 'Người bán đã đồng ý mức giá này. Bạn có thể đặt mua qua Escrow.';
+          ? 'Chưa giữ hàng · Ai thanh toán trước được hàng. Bạn đã đồng ý mức giá này, có thể đặt mua qua Escrow hoặc đề xuất kiểm định.'
+          : 'Chưa giữ hàng · Ai thanh toán trước được hàng. Người bán đã đồng ý mức giá này, bạn có thể đặt mua qua Escrow hoặc đề xuất kiểm định.';
     } else if (isExpired) {
       bodyText = 'Đề xuất thương lượng này đã hết hiệu lực.';
     } else if (isCancelled) {
