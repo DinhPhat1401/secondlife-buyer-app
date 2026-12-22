@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../data/chat_repository.dart';
 import '../domain/chat_models.dart';
+import '../domain/chat_safety_models.dart';
 
 class ChatRoomsState {
   final bool isLoading;
@@ -210,6 +211,18 @@ class ChatMessagesNotifier extends Notifier<ChatMessagesState> {
           .toList();
       state = state.copyWith(messages: updated);
       return true;
+    } on ChatSafetyBlockedException catch (blocked) {
+      if (blocked.blockedMessage != null) {
+        final blockedMsg = blocked.blockedMessage!;
+        final alreadyExists = currentMessages.any((m) => m.id == blockedMsg.id);
+        final updated = alreadyExists
+            ? currentMessages
+            : state.messages.map((m) => m.id == tempId ? blockedMsg : m).toList();
+        state = state.copyWith(messages: updated);
+      } else {
+        state = state.copyWith(messages: currentMessages);
+      }
+      rethrow;
     } catch (e) {
       state = state.copyWith(messages: currentMessages);
       return false;

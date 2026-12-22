@@ -205,6 +205,10 @@ class ChatMessageModel {
   final String senderId;
   final String messageContent;
   final String sentAt;
+  final String deliveryStatus;
+  final bool safetyWarning;
+  final String? safetyWarningCode;
+  final String? blockedReason;
 
   const ChatMessageModel({
     required this.id,
@@ -212,9 +216,16 @@ class ChatMessageModel {
     required this.senderId,
     required this.messageContent,
     required this.sentAt,
+    this.deliveryStatus = 'SENT',
+    this.safetyWarning = false,
+    this.safetyWarningCode,
+    this.blockedReason,
   });
 
+  bool get isBlocked => deliveryStatus.toUpperCase() == 'BLOCKED';
+
   bool get isSystem {
+    if (isBlocked) return false;
     final trimmed = messageContent.trim();
     if (trimmed.startsWith('SYSTEM:')) return true;
     if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
@@ -310,6 +321,10 @@ class ChatMessageModel {
       senderId: json['senderId']?.toString() ?? '',
       messageContent: json['messageContent']?.toString() ?? '',
       sentAt: json['sentAt']?.toString() ?? DateTime.now().toIso8601String(),
+      deliveryStatus: json['deliveryStatus']?.toString() ?? 'SENT',
+      safetyWarning: json['safetyWarning'] == true,
+      safetyWarningCode: json['safetyWarningCode']?.toString(),
+      blockedReason: json['blockedReason']?.toString(),
     );
   }
 }

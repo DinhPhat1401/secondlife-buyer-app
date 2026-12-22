@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -7,7 +8,10 @@ import 'package:intl/intl.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../auth/presentation/auth_providers.dart';
 import '../../domain/chat_models.dart';
+import '../../domain/chat_safety_models.dart';
+import '../../data/chat_repository.dart';
 import '../chat_providers.dart';
+import '../widgets/chat_safety_widgets.dart';
 import '../../../negotiations/domain/negotiation_model.dart';
 import '../../../negotiations/presentation/negotiation_providers.dart';
 import '../../../negotiations/presentation/widgets/make_offer_dialog.dart';
@@ -197,6 +201,9 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
   bool _inspectionDraftSubmitted = false;
   InspectionProposalDraft? _inspectionDraft;
   int _lastDisplayedMessageCount = 0;
+  ChatSafetyStatus? _safetyStatus;
+  int _remainingMuteSeconds = 0;
+  Timer? _muteTimer;
 
   final NumberFormat _currencyFormatter =
       NumberFormat.currency(locale: 'vi_VN', symbol: 'đ', decimalDigits: 0);
@@ -235,6 +242,47 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
       }
       if (mounted && widget.initialInspectionDraft != null && !postLocked) {
         _openInspectionProposal(widget.initialInspectionDraft!);
+      }
+      await _initChatSafety();
+    });
+  }
+
+  Future<void> _initChatSafety() async {
+    try {
+      final status = await ref.read(chatRepositoryProvider).getSafetyStatus();
+      if (!mounted) return;
+      setState(() {
+        _safetyStatus = status;
+        _remainingMuteSeconds = status.muted ? status.remainingMuteSeconds : 0;
+      });
+      if (_remainingMuteSeconds > 0) {
+        _startMuteCountdown();
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    final acked = await ChatSafetyAckStore.hasAcknowledged(widget.roomId);
+    if (!mounted || acked) return;
+    await showChatNewRoomWarningDialog(
+      context,
+      status: _safetyStatus,
+      roomIdToAcknowledge: widget.roomId,
+    );
+  }
+
+  void _startMuteCountdown() {
+    _muteTimer?.cancel();
+    if (_remainingMuteSeconds <= 0) return;
+    _muteTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_remainingMuteSeconds <= 1) {
+        timer.cancel();
+        setState(() => _remainingMuteSeconds = 0);
+      } else {
+        setState(() => _remainingMuteSeconds -= 1);
       }
     });
   }
@@ -406,6 +454,7 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
 
   @override
   void dispose() {
+    _muteTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -425,24 +474,51 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
 
   Future<void> _handleSendMessage() async {
     final text = _messageController.text.trim();
-    if (text.isEmpty || _isSending) return;
+    if (text.isEmpty || _isSending || _remainingMuteSeconds > 0) return;
 
     setState(() => _isSending = true);
     _messageController.clear();
 
-    final success = await ref
-        .read(chatMessagesNotifierProvider.notifier)
-        .sendMessage(widget.roomId, text);
+    try {
+      final success = await ref
+          .read(chatMessagesNotifierProvider.notifier)
+          .sendMessage(widget.roomId, text);
 
-    if (!mounted) return;
-    setState(() => _isSending = false);
+      if (!mounted) return;
+      setState(() => _isSending = false);
 
-    if (success) {
-      _scrollToBottom();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không thể gửi tin nhắn. Vui lòng thử lại.')),
-      );
+      if (success) {
+        _scrollToBottom();
+      } else {
+        _messageController.text = text;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Không thể gửi tin nhắn. Vui lòng thử lại.')),
+        );
+      }
+    } on ChatSafetyBlockedException catch (blocked) {
+      if (!mounted) return;
+      setState(() {
+        _isSending = false;
+        if (blocked.blockedMessage == null) {
+          _messageController.text = text;
+        }
+        if (blocked.remainingMuteSeconds > 0) {
+          _remainingMuteSeconds = blocked.remainingMuteSeconds;
+        }
+      });
+      if (blocked.blockedMessage != null) {
+        _scrollToBottom();
+      }
+      if (_remainingMuteSeconds > 0) {
+        _startMuteCountdown();
+      }
+      if (blocked.isMuted || _remainingMuteSeconds > 0) {
+        await showChatBlockedWarningDialog(
+          context,
+          blocked: blocked,
+          remainingMuteSeconds: _remainingMuteSeconds,
+        );
+      }
     }
   }
 
@@ -776,6 +852,14 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
               canBuy: canBuy,
               acceptedNegId: acceptedNeg?.id,
             ),
+          ChatSafetyPinnedBanner(
+            status: _safetyStatus,
+            remainingMuteSeconds: _remainingMuteSeconds,
+            onTapRules: () => showChatNewRoomWarningDialog(
+              context,
+              status: _safetyStatus,
+            ),
+          ),
           if (isReturningListing || isPausedListing)
             Container(
               width: double.infinity,
@@ -1074,6 +1158,30 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
     required bool canNegotiate,
     required bool canBuy,
   }) {
+    if (msg.isBlocked) {
+      final parsedDt = DateTime.tryParse(msg.sentAt)?.toLocal();
+      final timeLabel =
+          parsedDt != null ? DateFormat('HH:mm').format(parsedDt) : '';
+      return ChatBlockedMessageBubble(
+        text: msg.messageContent,
+        timeLabel: timeLabel,
+        violationCode: msg.safetyWarningCode,
+        blockedReason: msg.blockedReason,
+        onEditDraft: () {
+          setState(() {
+            _messageController.text = msg.messageContent;
+            _messageController.selection = TextSelection.fromPosition(
+              TextPosition(offset: _messageController.text.length),
+            );
+          });
+        },
+        onTapRules: () => showChatNewRoomWarningDialog(
+          context,
+          status: _safetyStatus,
+        ),
+      );
+    }
+
     if (msg.isSystem) {
       if (msg.isInspectionProposal) {
         return _buildInspectionProposalBubble(msg);
@@ -2088,14 +2196,17 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: TextField(
                   controller: _messageController,
+                  enabled: _remainingMuteSeconds <= 0,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _handleSendMessage(),
-                  decoration: const InputDecoration(
-                    hintText: 'Nhắn tin thương lượng...',
-                    hintStyle: TextStyle(fontSize: 14, color: AppColors.textMuted),
+                  decoration: InputDecoration(
+                    hintText: _remainingMuteSeconds > 0
+                        ? 'Tài khoản đang tạm khóa gửi tin nhắn...'
+                        : 'Nhắn tin thương lượng...',
+                    hintStyle: const TextStyle(fontSize: 14, color: AppColors.textMuted),
                     border: InputBorder.none,
                     isDense: true,
-                    contentPadding: EdgeInsets.symmetric(vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 10),
                   ),
                 ),
               ),
@@ -2108,8 +2219,11 @@ class _ChatConversationScreenState extends ConsumerState<ChatConversationScreen>
                       height: 20,
                       child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary),
                     )
-                  : const Icon(Icons.send_rounded, color: AppColors.primary),
-              onPressed: _handleSendMessage,
+                  : Icon(
+                      Icons.send_rounded,
+                      color: _remainingMuteSeconds > 0 ? AppColors.textMuted : AppColors.primary,
+                    ),
+              onPressed: _remainingMuteSeconds > 0 ? null : _handleSendMessage,
             ),
           ],
         ),
